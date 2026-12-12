@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DecayBench • Next sample design</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#18283e;background:#f2f4f8;font:16px/1.5 system-ui,sans-serif}main,header>div{width:min(1150px,94%);margin:auto}
+header{background:#112741;color:white}header>div,.flex{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header>div{padding:18px 0}header strong{font-size:23px;letter-spacing:-1px}header strong:before{content:"∿";color:#79ebcc;font-size:28px;margin-right:10px}
+h1,h2,p{margin:0}h1{letter-spacing:-.045em;font-size:clamp(29px,4vw,42px);line-height:1.2;margin:28px 0 8px}h2{font-size:19px;letter-spacing:-.025em;margin-bottom:8px}
+form,section,details{background:white;padding:22px;border:1px solid #dbe0ea;border-radius:15px;margin:18px 0}
+form{display:flex;align-items:end;gap:14px;flex-wrap:wrap}label{font-size:14px;font-weight:650;flex:1;min-width:132px}
+input,button,select{font:inherit;padding:10px 13px;border:1px solid #7c8ca2;border-radius:8px;color:inherit;background:white;min-height:44px}input,select{display:block;margin-top:5px;width:100%;font-size:16px}
+button,summary{cursor:pointer;font-weight:650}button:hover{border-color:#056257;background:#e4fbf6}.run{background:#174fa2;color:white;border-color:#174fa2}.run:hover{background:#113d7f}button:disabled{opacity:.55;cursor:default}:focus-visible{outline:3px solid #b3430b;outline-offset:3px}
+.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:18px}.grid section{margin:0;min-width:0}
+.hero{background:#122c49;color:white;border:0}.hero h2{font-size:15px;color:#89f3d4}.big{font-size:46px;letter-spacing:-.04em;font-weight:700;line-height:1.2;margin:8px 0 14px}.hero p{color:#e2ecfa}.hero hr{border:0;border-top:1px solid #51647a;margin:18px 0}
+.muted{color:#495b71;font-size:15px}canvas{width:100%;height:240px;display:block;margin-top:6px}.chip{font-size:14px;background:#dbf6ef;color:#07574f;padding:5px 10px;border-radius:7px;font-weight:650}
+#bars{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(44px,1fr);gap:6px;overflow:auto;padding:6px}
+#bars button{border:1px solid #d8dfea;border-radius:6px;padding:5px 2px;font-size:14px}#bars button[aria-pressed=true]{border:2px solid #08594f;background:#e3f7f2}i{background:#aec6ed;width:53%;display:block;margin:4px auto}#bars button[aria-pressed=true] i{background:#087667}
+#bars small{display:block;color:#46546a;font-size:13px}#explore{padding-top:16px;border-top:1px solid #dde4ed;margin-top:12px}#trial{margin:8px 0 0;font-weight:650}#status{color:#92370a;font-weight:650}
+details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}section,form,details{padding:15px}.big{font-size:37px}header span{font-size:13px}form>*{flex:auto;width:43%}#bars{grid-auto-flow:row;grid-template-columns:repeat(6,1fr)}}
+</style>
+<header><div><strong>DecayBench</strong><span>Experimental design　 /　 Synthetic lab</span></div></header>
+<main><h1>When should you measure again?</h1>
+<p>Two readings can fit very different cooling curves. Choose a time that separates them even if the next reading is unlucky.</p>
+<form id="controls">
+<label>Minute 0 (°C)<input id="start" type="number" required min="7" max="98" value="80"></label>
+<label>Minute 2 (°C)<input id="second" type="number" required min="7" max="98" value="55"></label>
+<label>Sensor offset<select id="error"><option value="0">Exact after rounding</option><option selected value="1">±1 °C</option><option value="2">±2 °C</option><option value="3">±3 °C</option></select></label>
+<button class="run">Recalculate</button><button type="reset">Reset</button>
+</form>
+<p id="status" role="status"></p>
+<div id="result">
+<div class="grid">
+<section><div class="flex"><h2>Compatible curves</h2><span id="n" class="chip"></span></div>
+<p class="muted" id="range"></p>
+<canvas role="img" id="plot" aria-label="Cooling curves with observed readings and selected future minute"></canvas>
+<p class="muted">Blue lines show rounded predictions. Orange dots mark observations. The dashed line marks your selected minute.</p>
+</section>
+<section class="hero" aria-live="polite"><h2>Recommended next reading</h2><div class="big" id="when"></div><p id="why"></p><hr><h2>Worst remaining spread</h2><div class="big" id="gain"></div><p id="baseline"></p></section>
+</div>
+<section id="compare"><h2>What if you measure sooner?</h2>
+<p class="muted">Select a minute below. The top number is the widest remaining range of retention rates in percentage points. Shorter bars are better.</p>
+<div id="bars" aria-label="Candidate times"></div>
+<div id="explore"><div class="flex"><label>Simulate a possible next reading<select id="reading"></select></label><button id="apply" class="run">Add reading</button><button id="undo">Undo</button></div>
+<p id="trial" role="status"></p></div></section>
+</div>
+<details><summary>Model, assumptions and reproducibility</summary>
+<p>Temperature at whole minute t is A + (T₀ − A) × (r / 100)ᵗ. The excess above a fixed ambient temperature A retains r percent each minute. We enumerate every integer combination of A from 10 to 35 °C, T₀ from 60 to 95 °C and r from 65 to 98 percent. This gives 31,824 hypotheses.</p>
+<p>Round to the nearest degree with half ties up, then allow an integer sensor offset within the chosen bound on every observation. A hypothesis survives if it can explain every reading. For each future minute through 20, group hypotheses by every reading they could produce. Score that minute by the widest difference between highest and lowest r in any group.</p>
+<p>Minimize the worst spread, then the largest surviving group size across all outcomes, then elapsed time. This is a one-step decision. It assigns no probabilities, and equal scores may hide different waiting times. Recalculate resets simulated observations.</p>
+<p>This is an educational synthetic model. A real sample may violate the constant ambient assumption or fall between grid points. A zero spread identifies one grid rate only. No physical experiment or improvement in real sensor performance is claimed.</p>
+</details><footer class="muted">Offline computation · No account, analytics or external data · Built with OpenAI Codex</footer>
+</main>
+<script src="engine.js"></script>
+<script>
+const $=id=>document.getElementById(id),grid=buildGrid()
+let obs,err,d,choice
+function draw(){
+ if(!d?.rows.length||$('result').hidden)return
+ const el=$('plot'),w=el.clientWidth,h=240,k=devicePixelRatio||1
+ el.width=w*k;el.height=h*k
+ const ctx=el.getContext('2d');ctx.scale(k,k)
+ const x=t=>33+(w-51)*t/20,y=v=>10+2*(100-v)
+ ctx.font='12px system-ui';ctx.fillStyle='#42546a'
+ for(let v=0;v<=100;v+=20){ctx.fillText(v,2,y(v)+4);ctx.fillStyle='#e1e7ef';ctx.fillRect(32,y(v),w-44,1);ctx.fillStyle='#42546a'}
+ for(let t=0;t<=20;t+=5)ctx.fillText(t+'m',x(t)-10,232)
+ ctx.strokeStyle='rgba(34,98,195,'+Math.max(.035,Math.min(.9,8/d.rows.length))+')'
+ for(const a of d.rows){ctx.beginPath();a.y.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.stroke()}
+ if(choice){ctx.strokeStyle='#116559';ctx.lineWidth=2;ctx.setLineDash([5,3]);ctx.beginPath();ctx.moveTo(x(choice.t),10);ctx.lineTo(x(choice.t),210);ctx.stroke()}
+ ctx.fillStyle='#ba4200';for(const [t,v] of obs){ctx.beginPath();ctx.arc(x(t),y(v),5,0,7);ctx.fill()}
+}
+function preview(){
+ const b=choice.outcomes[$('reading').selectedIndex]
+ $('trial').textContent=b.n+' models remain · retention '+b.lo+'–'+b.hi+'% · spread '+(b.hi-b.lo)+' pp'
+}
+function select(o){
+ choice=o
+ for(const b of $('bars').children)b.setAttribute('aria-pressed',Number(b.value)===o.t)
+ $('reading').replaceChildren(...o.outcomes.map((b,i)=>new Option('Minute '+o.t+' · '+b.v+' °C'+(i===0?' (widest spread)':''),b.v)))
+ preview();draw()
+}
+function refresh(){
+ d=design(grid,obs,err);choice=null
+ $('result').hidden=!d.rows.length
+ $('status').textContent=d.rows.length?'':'No grid model fits. Check both readings or try a wider sensor bound.'
+ if(!d.rows.length)return
+ $('n').textContent=d.rows.length.toLocaleString('en-US')+' / 31,824 models'
+ $('range').textContent='Retention '+d.lo+'–'+d.hi+'% per minute · '+obs.map(([t,v])=>t+'m '+v+'°C').join(' / ')
+ const best=d.best
+ $('when').textContent=best?'Minute '+best.t:'Horizon reached'
+ $('why').textContent=best?'Wait '+(best.t-obs.at(-1)[0])+' min from the last sample. At most '+best.maxN+' models can survive this reading.':'There are no later measurements in the 20-minute window.'
+ $('gain').textContent=(d.hi-d.lo)+(best?' → '+best.span:'')+' pp'
+ $('baseline').textContent=best?'Sampling at the first available minute ('+d.options[0].t+') leaves up to '+d.options[0].span+' percentage points of uncertainty.':'Final range on this grid.'
+ $('bars').replaceChildren()
+ for(const o of d.options){
+ const b=document.createElement('button');b.value=o.t;b.setAttribute('aria-label','Minute '+o.t+', worst spread '+o.span+' percentage points')
+ b.innerHTML=o.span+'<i style="height:'+(2+o.span*60/Math.max(1,d.hi-d.lo))+'px"></i><small>'+o.t+'m</small>'
+ b.onclick=()=>select(o);$('bars').append(b)
+ }
+ $('undo').disabled=obs.length<=2
+ $('reading').disabled=$('apply').disabled=!best
+ if(best)select(best)
+ else{$('reading').replaceChildren();$('trial').textContent='Undo a reading to explore another time.';draw()}
+}
+function start(){obs=[[0,+$('start').value],[2,+$('second').value]];err=+$('error').value;refresh()}
+$('controls').onsubmit=e=>{e.preventDefault();start()}
+$('controls').oninput=()=>{$('result').hidden=true;$('status').textContent='Recalculate to apply these inputs.'}
+$('controls').onreset=()=>setTimeout(start,0)
+$('reading').onchange=preview
+$('apply').onclick=()=>{obs.push([choice.t,+$('reading').value]);refresh()}
+$('undo').onclick=()=>{if(obs.length>2){obs.pop();refresh()}}
+window.onresize=draw;start()
+</script></html>
