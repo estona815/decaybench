@@ -25,6 +25,11 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 #bias p{margin:.6em 0}
 #bias strong{color:#116559;display:block}
 #bias a{color:#164ea3;display:inline-block;padding:8px 12px 4px 0}
+#rates{border-left:4px solid #17675d;padding:4px 14px;background:#edf7f4;margin:12px 0;overflow-wrap:anywhere}
+#rates h3{margin:10px 0;font-size:17px}
+#rates select{width:100%;max-width:22em}
+#rates p{margin:10px 0}
+#rates[hidden]{display:none}
 </style>
 <header><div><strong>DecayBench</strong><span>Experimental design　 /　 Synthetic lab</span></div></header>
 <main><h1>When should you measure again?</h1>
@@ -50,7 +55,14 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 <div id="bars" aria-label="Candidate times"></div>
 <div id="decision" aria-live="polite"><b id="score"></b><p id="reason"></p></div>
 <div id="explore"><div class="flex"><label>Simulate a possible next reading<select id="reading"></select></label><button id="apply" class="run">Add reading</button><button id="undo">Undo</button></div>
-<p id="trial" role="status"></p></div></section>
+<p id="trial" role="status"></p>
+<div id="rates">
+<h3>Does every rate in that range fit?</h3>
+<p id="allowed"></p>
+<label>Inspect a retention rate<select id="probe"></select></label>
+<p id="nearest" role="status"></p>
+<p class="muted">This preview uses the varying offset. Counts describe the grid, not probabilities.</p>
+</div></div></section>
 <section id="bias">
 <h2>What if the sensor always reads off by the same amount?</h2>
 <p class="muted">The planner above allows a different offset at every reading. Here we also try one unknown offset held constant after rounding, including for future readings. Both use the same bound and tie rules.</p>
@@ -102,12 +114,47 @@ function compareOffsets(){
  $('fixed').textContent=line(fixed)
  $('compatible').textContent=''
 }
+function rateRuns(values){
+ const runs=[]
+ for(const v of [...new Set(values)].sort((a,b)=>a-b)){
+  const last=runs.at(-1)
+  if(last && last[1]+1===v)last[1]=v
+  else runs.push([v,v])
+ }
+ return runs.map(([a,b])=>a===b?a+'%':a+'–'+b+'%').join(', ')
+}
+function inspectRates(b){
+ const byRate=new Map()
+ for(let r=b.lo;r<=b.hi;r++)byRate.set(r,[])
+ for(const h of d.rows)byRate.get(h.r)?.push(h.y[choice.t])
+ const ok=[],missing=[],options=[]
+ for(const [r,values] of byRate){
+  const fits=values.some(y=>Math.abs(y-b.v)<=err)
+  if(fits)ok.push(r)
+  else missing.push(r)
+  options.push(new Option(r+'% · '+(fits?'fits':'excluded'),r))
+ }
+ $('allowed').textContent='Compatible grid rates ('+ok.length+'): '+rateRuns(ok)+'. '+(missing.length?'Excluded inside the range: '+rateRuns(missing)+'.':'No gaps inside this range.')
+ const probe=$('probe')
+ probe.replaceChildren(...options)
+ probe.value=String(missing[0]??ok[0])
+ probe.onchange=()=>{
+  const values=byRate.get(+probe.value)
+  const n=values.filter(y=>Math.abs(y-b.v)<=err).length
+  const closest=values.reduce((a,y)=>Math.abs(y-b.v)<Math.abs(a-b.v)?y:a,values[0])
+  $('nearest').textContent=probe.value+'% · '+(values.length?
+   n+' of '+values.length+' prior curves fit. At minute '+choice.t+', the closest rounded prediction is '+closest+' °C. Reaching '+b.v+' °C requires an offset of '+(b.v-closest)+' °C, '+(n?'within':'outside')+' the ±'+err+' °C bound.':
+   'Already ruled out by the earlier observations.')
+ }
+ probe.onchange()
+}
 function preview(){
  const v=+$('reading').value
  const n=fixed.rows.filter(h=>h.y[choice.t]===v).length
  $('compatible').textContent='At minute '+choice.t+', '+v+' °C would leave '+n+' curves with a fixed offset and '+choice.outcomes[$('reading').selectedIndex].n+' with a varying offset.'
 
  const b=choice.outcomes[$('reading').selectedIndex]
+ inspectRates(b)
  $('trial').textContent=choice.t+' min · '+b.v+' °C · '+b.n+' models remain · retention '+b.lo+'–'+b.hi+'% · spread '+(b.hi-b.lo)+' pp'
 }
 function explain(o){
@@ -140,7 +187,7 @@ function refresh(restore){
  if(!d.rows.length)return
  compareOffsets()
  $('n').textContent=d.rows.length.toLocaleString('en-US')+' / 31,824 models'
- $('range').textContent='Retention '+d.lo+'–'+d.hi+'% per minute · '+obs.map(([t,v])=>t+'m '+v+'°C').join(' / ')
+ $('range').textContent='Retention '+d.lo+'–'+d.hi+'% per minute · Compatible grid rates: '+rateRuns(d.rows.map(h=>h.r))+' · '+obs.map(([t,v])=>t+'m '+v+'°C').join(' / ')
  const best=d.best
  $('when').textContent=best?'Minute '+best.t:'Horizon reached'
  $('why').textContent=best?'Wait '+(best.t-obs.at(-1)[0])+' min from the last sample. At most '+best.maxN+' models can survive at the recommended time.':'There are no later measurements in the 20-minute window.'
@@ -155,6 +202,7 @@ function refresh(restore){
  $('undo').disabled=obs.length<=2
  $('reading').disabled=$('apply').disabled=!best
  $('decision').hidden=!best
+ $('rates').hidden=!best
  if(best)select(restore?d.options.find(o=>o.t===restore[0]):best,restore?.[1])
  else{$('reading').replaceChildren();$('trial').textContent='Undo a reading to explore another time.';draw()}
 }
