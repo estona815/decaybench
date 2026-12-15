@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DecayBench · The missing timestamp</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:820px;padding:5vw 16px;background:#f6f5ef;color:#142d36;font:17px/1.5 system-ui}
+a,b{color:#06675e}h1{font: bold clamp(32px,6vw,52px)/1.04 Georgia;margin:24px 0 12px;letter-spacing:-.03em}
+button,select{padding:10px;border:1px solid #28625b;background:white;color:#13443e;border-radius:7px;font:inherit;cursor:pointer;margin:4px 0}button{background:#13443e;color:white}
+article{background:white;border:1px solid #d9ded7;border-radius:14px;margin:16px 0;padding:18px}
+i{display:block;height:12px;background:#e6eeea;margin:6px 0 16px;border-radius:3px}i:before{display:block;content:"";background:var(--c);height:100%;width:var(--w);border-radius:3px}
+small{display:block;font-size:14px;color:#486168}summary{cursor:pointer}strong{font-variant-numeric:tabular-nums}
+</style>
+<a href="./index.html">← DecayBench lab</a>
+<h1>The missing timestamp</h1>
+A class measures 80 °C at the start and 55 °C two minutes later. The next reading might be one minute late. How much does it matter if nobody writes down the actual minute?
+<p><label>Plan for minute <select id="plan"></select></label>
+<button id="early">Try 6</button> <button id="best">Try 15</button></p>
+<article aria-live="polite"><small id="windowLabel"></small><h2>Worst remaining spread</h2>
+<div id="chart"></div><small>Scale from 0 to 17 percentage points of per-minute retention. Each bar shows the widest possible range over all outcomes.</small>
+<p id="finding"></p></article>
+<article><label>Inspect a reading <select id="temp"></select></label>
+<div aria-live="polite" id="proof"></div></article>
+<details open><summary>Why compare minutes 6 and 15?</summary>
+<p>At 6, the timestamp helps distinguish fast cooling from a late measurement. At 15 the worst spread holds steady even without it. Individual outcomes may still differ. Record the actual minute before adding a reading in the lab.</p>
+<p>With a timestamp, we consider both minutes separately and take the worse case. Without one, we combine compatible curves for each temperature and count each curve once. The dropdown starts on a reading with the widest combined range. The last plan is minute 19 so a delay stays within the 20-minute grid.</p>
+<small>Synthetic simulation · 276 compatible curves · ±1 °C after rounding at each reading. No probabilities or physical trials. Built with OpenAI Codex.</small></details>
+<script src="./engine.js"></script>
+<script>
+const el=id=>document.getElementById(id), plan=el('plan'), temp=el('temp');
+const {rows}=design(buildGrid(),[[0,80],[2,55]],1);
+for(let t=3;t<=19;t++)plan.add(new Option(t,t));
+function group(items){
+  const rates=items.map(h=>h.r),lo=Math.min(...rates),hi=Math.max(...rates);
+  return {n:items.length,lo,hi,width:items.length?hi-lo:0};
+}
+let bins;
+function inspect(){
+  const {a,b,u}=bins.get(+temp.value),t=+plan.value;
+  const describe=g=>g.n?g.n+' curves · '+g.lo+'–'+g.hi+'% retention':'incompatible';
+  el('proof').innerHTML='<p>Minute '+t+' → '+describe(a)+'<br>Minute '+(t+1)+' → '+describe(b)+'</p><b>'+a.n+' + '+b.n+' − '+(a.n+b.n-u.n)+' shared = '+u.n+' distinct curves</b><p>Missing time → '+u.lo+'–'+u.hi+'% retention ('+u.width+' percentage points).</p>';
+}
+function render(){
+  const t=+plan.value;
+  bins=new Map();temp.replaceChildren();
+  let known=0,lost=-1;
+  for(let v=7;v<=98;v++){
+    const at=s=>rows.filter(h=>Math.abs(h.y[s]-v)<=1);
+    const x=at(t),y=at(t+1),a=group(x),b=group(y),u=group([...new Set([...x,...y])]);
+    if(!u.n)continue;
+    bins.set(v,{a,b,u});temp.add(new Option(v+' °C',v));
+    known=Math.max(known,a.width,b.width);
+    if(u.width>lost){lost=u.width;temp.value=v;}
+  }
+  el('windowLabel').textContent='ACTUAL MINUTE  /  '+t+' OR '+(t+1);
+  el('chart').innerHTML=[['Time recorded',known,'#00786a'],['Time missing',lost,'#bd5129']].map(([label,w,c])=>label+' · <strong>'+w+' pp</strong><i style="--w:'+100*w/17+'%;--c:'+c+'"></i>').join('');
+  el('finding').textContent=lost===known?'Same worst spread in both cases.':'Recording the minute cuts the worst spread by '+(lost-known)+' percentage point'+(lost-known===1?'':'s')+'.';
+  inspect();
+}
+function choose(t){plan.value=t;render()}
+plan.onchange=render;temp.onchange=inspect;el('early').onclick=()=>choose(6);el('best').onclick=()=>choose(15);choose(6);
+</script></html>
