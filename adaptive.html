@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DecayBench · Two readings left</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:960px;padding:clamp(14px,4vw,40px);font:16px/1.5 system-ui;color:#132f43;background:#f0f4f6}
+header,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #bfcfd7;padding-bottom:14px}
+h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.045em;line-height:1.06;margin:26px 0 12px}
+p{max-width:76ch;margin:8px 0 16px}a{color:#164aac}h2{font-size:20px;margin:0 0 10px}
+section,article,details{border:1px solid #c7d4dd;background:white;border-radius:15px;padding:clamp(12px,2vw,20px)}
+section,details{margin:14px 0}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+article:last-child{background:#0d5350;color:white}
+strong{display:block;font-size:30px;font-variant-numeric:tabular-nums}
+button,select{min-height:44px;cursor:pointer;font:inherit;font-weight:600;border:1px solid #8faaba;border-radius:9px;padding:8px 12px;background:white;color:#163a51}
+button:hover{border-color:#172e44;background:#eef6ff}
+button[aria-pressed=true]{background:#183e76;color:white}
+:focus-visible{outline:3px solid #ce5709;outline-offset:3px}
+#times{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:6px}
+#times button{font-size:14px;padding:8px 2px}#times span{display:block;font-weight:400}
+#answer{background:#e0f4ef;padding:12px;border-left:4px solid #00675c;margin:12px 0 0}
+summary{font-weight:650;cursor:pointer}small{font-size:14px}
+@media(max-width:620px){#cards{grid-template-columns:1fr}strong{display:inline-block;font-size:21px;margin-left:10px}article small{display:block}}
+</style>
+<header><b>DECAYBENCH / 03</b><a href="index.html">One-reading lab</a></header>
+<main>
+<h1>Two readings left. Book both now?</h1>
+<p>Start at 80 °C. The second reading comes at minute 2. You have two more slots before the lab closes at minute 20. Can waiting for the first result improve your choice of the last slot?</p>
+<section>
+<div class="row"><label for="second">Minute 2</label><select id="second"></select><button id="example">Try 68 °C</button><button id="baseline">Original 55 °C</button></div>
+<p id="sample"></p>
+<h2>Worst remaining spread</h2>
+<p>Smaller is better. Each score is the widest possible range of per-minute retention rates after both readings, in percentage points (pp).</p>
+<div id="cards"></div>
+<p id="compare" role="status"></p>
+</section>
+<section>
+<h2>Test the adaptive plan</h2>
+<div class="row"><label id="prompt" for="observed"></label><select id="observed"></select><button id="flip">Switch to 51 °C</button></div>
+<p>Choose your final minute. Each button shows the worst spread still possible after that choice.</p>
+<div id="times"></div>
+<p id="answer" role="status"></p>
+</section>
+<h2>One exception in 43 cases</h2>
+<p>At 68 °C, measure again at minute 7. A reading of 50 °C requires minute 19 to guarantee four points or less. At 51 °C only minute 20 works. No fixed pair achieves that guarantee. At the other 42 feasible starting pairs, booking both times ahead ties the adaptive score.</p>
+<details><summary>How to reproduce the comparison</summary>
+<p>Try all feasible minute-2 temperatures in the selector. Of 92 integer reports from 7 to 98 °C, 49 contradict the model. Each remaining input gets one vote. The counts are not probabilities.</p>
+<p>The lab recalculates all 153 time pairs for the selected input. For a fixed pair take the worst spread across all possible outcomes. For an adaptive plan choose the best final time for each first outcome before taking the worst. Ties go to earlier times.</p>
+<p>Repeat chooses a time for one reading at a time, breaking ties by smallest maximum group size and then earliest time. Its first choice must leave a slot for another reading. All policies ignore the cost of waiting.</p>
+<p>Same finite grid as the original lab. Round each synthetic temperature to the nearest degree, half up, then allow an integer offset from −1 to +1 °C at each observation. No physical measurements or learning outcomes are implied.</p></details>
+</main>
+<script src="engine.js"></script>
+<script>
+const el=id=>document.getElementById(id),grid=buildGrid()
+const allowed=new Set()
+for(const model of grid)if(Math.abs(model.initial-80)<=1)
+ for(let i=-1;i<=1;i++)allowed.add(model.y[2]+i)
+for(const v of [...allowed].sort((a,b)=>a-b))el('second').add(new Option(v+' °C',v))
+function solve(v){
+ const obs=[[0,80],[2,v]]
+ const d=design(grid,obs,1)
+ const starts=d.options.slice(0,-1)
+ const repeat=starts.slice().sort((a,b)=>a.span-b.span||a.maxN-b.maxN||a.t-b.t)[0]
+ let fixed,adaptive,greedy
+ for(const {t,outcomes} of starts){
+  const branches=outcomes.map(({v:y})=>{
+   const all=design(d.rows,[...obs,[t,y]],1).options.map(o=>o.span)
+   const span=Math.min(...all)
+   return {y,all,span,u:t+1+all.indexOf(span)}
+  }).sort((a,b)=>a.y-b.y)
+  const span=Math.max(...branches.map(b=>b.span))
+  if(t===repeat.t)greedy={t,span}
+  if(!adaptive||span<adaptive.span)adaptive={t,span,branches}
+  for(let u=t+1;u<=20;u++){
+   const loss=Math.max(...branches.map(b=>b.all[u-t-1]))
+   if(!fixed||loss<fixed.span)fixed={t,u,span:loss}
+  }
+ }
+ return {n:d.rows.length,fixed,adaptive,greedy}
+}
+let plan
+function draw(v){
+ el('second').value=v
+ const {n,fixed:f,adaptive:a,greedy:g}=solve(v)
+ plan=a
+ el('sample').textContent=n+' of 31,824 synthetic curves fit both readings.'
+ el('cards').innerHTML=[['Repeat',g,'Start at '+g.t],['Book both',f,'Minutes '+f.t+' and '+f.u],['Adapt',a,'Start at '+a.t]].map(([label,o,note])=>'<article>'+label+'<strong>'+o.span+' pp</strong><small>'+note+'</small></article>').join('')
+ el('compare').textContent=f.span===a.span?'Booking both times matches the adaptive guarantee.':'Adapting reduces the worst spread by '+(f.span-a.span)+' pp compared with booking both.'
+ el('prompt').textContent='Minute '+a.t+' reading'
+ el('observed').replaceChildren(...a.branches.map(b=>new Option(b.y+' °C',b.y)))
+ if(v===68)el('observed').value=50
+ el('flip').hidden=v!==68
+ preview()
+}
+function preview(){
+ const b=plan.branches[el('observed').selectedIndex]
+ el('flip').textContent='Switch to '+(b.y===50?51:50)+' °C'
+ function choose(i){
+  const span=b.all[i]
+  Array.from(el('times').children).forEach((btn,j)=>btn.setAttribute('aria-pressed',String(j===i)))
+  el('answer').textContent='Minute '+(plan.t+1+i)+' leaves at most '+span+' pp. '+(span<=plan.span?'Meets':'Misses')+' the '+plan.span+' pp target. Earliest best choice for this reading is minute '+b.u+'.'
+ }
+ el('times').replaceChildren(...b.all.map((span,i)=>{
+  const btn=document.createElement('button')
+  btn.innerHTML='Min '+(plan.t+1+i)+'<span>'+span+' pp</span>'
+  btn.onclick=()=>choose(i)
+  return btn
+ }))
+ choose(b.u-plan.t-1)
+}
+el('observed').onchange=preview
+el('second').onchange=e=>draw(+e.target.value)
+el('flip').onclick=()=>{el('observed').value=+el('observed').value===50?51:50;preview()}
+el('example').onclick=()=>draw(68)
+el('baseline').onclick=()=>draw(55)
+draw(68)
+</script></html>
