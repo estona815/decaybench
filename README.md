@@ -4,6 +4,14 @@ Open index.html with engine.js in the same folder. A modern browser runs the lab
 
 ![Default interactive experiment](design.png)
 
+[Launch the interactive lab](https://estona815.github.io/decaybench/) · [Original submission](https://github.com/estona815/decaybench/tree/fc71322362b5e74ceea37a1bed49908e64e49c09)
+
+## Try a tie
+
+Minutes 10 and 15 both limit the worst retention spread to seven percentage points. The largest possible group has 48 models at minute 10 and 41 at minute 15. Select minute 10 and 32 °C. Add the reading and then undo it. The live lab restores the exact trial so you can change just one variable.
+
+At minute 5 the widest spread and largest group come from different readings. At 37 °C, 102 models span 15 points. At 36 °C, 104 models span 14 points. The rule prioritizes spread over count and uses earlier time to break any remaining tie. The original ZIP and screenshots predate the explanation panel and exact undo.
+
 ## A measurement is a decision
 
 With 80 °C at minute zero, 55 °C at minute two and a ±1 degree offset, 276 models explain the readings. Try minute 3, then minute 15. Even the least informative outcome at minute 15 narrows the retention spread from 17 to 7 percentage points. Click **Add reading** on 29 °C. The 41 remaining models now point to minute 17.

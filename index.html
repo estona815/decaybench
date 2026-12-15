@@ -18,6 +18,9 @@ button,summary{cursor:pointer;font-weight:650}button:hover{border-color:#056257;
 #bars small{display:block;color:#46546a;font-size:13px}#explore{padding-top:16px;border-top:1px solid #dde4ed;margin-top:12px}#trial{margin:8px 0 0;font-weight:650}#status{color:#92370a;font-weight:650}
 details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 @media(max-width:760px){.grid{grid-template-columns:1fr}section,form,details{padding:15px}.big{font-size:37px}header span{font-size:13px}form>*{flex:auto;width:43%}#bars{grid-auto-flow:row;grid-template-columns:repeat(6,1fr)}}
+#decision{margin:12px 0 4px;padding:12px 15px;background:#eff5fc;border-left:4px solid #174fa2;border-radius:4px;font-size:15px}
+#score{font-variant-numeric:tabular-nums}#reason{margin:4px 0 0}
+@media(max-width:760px){#explore label{flex:1 1 100%}#explore button{flex:1}#reading{padding-inline:6px}#bars{grid-template-columns:repeat(6,minmax(0,1fr))}}
 </style>
 <header><div><strong>DecayBench</strong><span>Experimental design　 /　 Synthetic lab</span></div></header>
 <main><h1>When should you measure again?</h1>
@@ -38,9 +41,10 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 </section>
 <section class="hero" aria-live="polite"><h2>Recommended next reading</h2><div class="big" id="when"></div><p id="why"></p><hr><h2>Worst remaining spread</h2><div class="big" id="gain"></div><p id="baseline"></p></section>
 </div>
-<section id="compare"><h2>What if you measure sooner?</h2>
+<section id="compare"><h2>Compare measurement times</h2>
 <p class="muted">Select a minute below. The top number is the widest remaining range of retention rates in percentage points. Shorter bars are better.</p>
 <div id="bars" aria-label="Candidate times"></div>
+<div id="decision" aria-live="polite"><b id="score"></b><p id="reason"></p></div>
 <div id="explore"><div class="flex"><label>Simulate a possible next reading<select id="reading"></select></label><button id="apply" class="run">Add reading</button><button id="undo">Undo</button></div>
 <p id="trial" role="status"></p></div></section>
 </div>
@@ -71,15 +75,32 @@ function draw(){
 }
 function preview(){
  const b=choice.outcomes[$('reading').selectedIndex]
- $('trial').textContent=b.n+' models remain · retention '+b.lo+'–'+b.hi+'% · spread '+(b.hi-b.lo)+' pp'
+ $('trial').textContent=choice.t+' min · '+b.v+' °C · '+b.n+' models remain · retention '+b.lo+'–'+b.hi+'% · spread '+(b.hi-b.lo)+' pp'
 }
-function select(o){
+function explain(o){
+ const best=d.best
+ const rival=o===best?d.options.find(x=>x.t!==best.t&&x.span===best.span)||d.options.find(x=>x.t!==best.t):o
+ $('score').textContent='Minute '+o.t+' · worst spread '+o.span+' pp · largest group '+o.maxN+' models'
+ let reason
+ if(!rival)reason='Only one measurement time remains.'
+ else if(rival.span>best.span)reason='Minute '+best.t+' limits the worst spread to '+best.span+' pp, compared with '+rival.span+' pp at minute '+rival.t+'.'
+ else if(rival.maxN>best.maxN)reason='Both times tie at '+best.span+' pp. At minute '+best.t+', at most '+best.maxN+' models survive, compared with '+rival.maxN+' at minute '+rival.t+'.'
+ else reason='Minutes '+best.t+' and '+rival.t+' tie on both scores. The earlier one wins.'
+ const widest=o.outcomes[0]
+ if(widest.n!==o.maxN){
+  const largest=o.outcomes.find(x=>x.n===o.maxN)
+  reason+=' At minute '+o.t+', '+widest.v+' °C gives the widest spread ('+widest.n+' models). '+largest.v+' °C keeps the most models ('+largest.n+').'
+ }
+ $('reason').textContent=reason
+}
+function select(o,reading){
  choice=o
  for(const b of $('bars').children)b.setAttribute('aria-pressed',Number(b.value)===o.t)
- $('reading').replaceChildren(...o.outcomes.map((b,i)=>new Option('Minute '+o.t+' · '+b.v+' °C'+(i===0?' (widest spread)':''),b.v)))
- preview();draw()
+ $('reading').replaceChildren(...o.outcomes.map((b,i)=>new Option('Minute '+o.t+' · '+b.v+' °C'+(i===0?' (widest)':''),b.v)))
+ if(reading!==undefined)$('reading').value=String(reading)
+ explain(o);preview();draw()
 }
-function refresh(){
+function refresh(restore){
  d=design(grid,obs,err);choice=null
  $('result').hidden=!d.rows.length
  $('status').textContent=d.rows.length?'':'No grid model fits. Check both readings or try a wider sensor bound.'
@@ -88,7 +109,7 @@ function refresh(){
  $('range').textContent='Retention '+d.lo+'–'+d.hi+'% per minute · '+obs.map(([t,v])=>t+'m '+v+'°C').join(' / ')
  const best=d.best
  $('when').textContent=best?'Minute '+best.t:'Horizon reached'
- $('why').textContent=best?'Wait '+(best.t-obs.at(-1)[0])+' min from the last sample. At most '+best.maxN+' models can survive this reading.':'There are no later measurements in the 20-minute window.'
+ $('why').textContent=best?'Wait '+(best.t-obs.at(-1)[0])+' min from the last sample. At most '+best.maxN+' models can survive at the recommended time.':'There are no later measurements in the 20-minute window.'
  $('gain').textContent=(d.hi-d.lo)+(best?' → '+best.span:'')+' pp'
  $('baseline').textContent=best?'Sampling at the first available minute ('+d.options[0].t+') leaves up to '+d.options[0].span+' percentage points of uncertainty.':'Final range on this grid.'
  $('bars').replaceChildren()
@@ -99,7 +120,8 @@ function refresh(){
  }
  $('undo').disabled=obs.length<=2
  $('reading').disabled=$('apply').disabled=!best
- if(best)select(best)
+ $('decision').hidden=!best
+ if(best)select(restore?d.options.find(o=>o.t===restore[0]):best,restore?.[1])
  else{$('reading').replaceChildren();$('trial').textContent='Undo a reading to explore another time.';draw()}
 }
 function start(){obs=[[0,+$('start').value],[2,+$('second').value]];err=+$('error').value;refresh()}
@@ -108,6 +130,6 @@ $('controls').oninput=()=>{$('result').hidden=true;$('status').textContent='Reca
 $('controls').onreset=()=>setTimeout(start,0)
 $('reading').onchange=preview
 $('apply').onclick=()=>{obs.push([choice.t,+$('reading').value]);refresh()}
-$('undo').onclick=()=>{if(obs.length>2){obs.pop();refresh()}}
+$('undo').onclick=()=>{if(obs.length>2){refresh(obs.pop())}}
 window.onresize=draw;start()
 </script></html>
