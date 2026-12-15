@@ -21,6 +21,10 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 #decision{margin:12px 0 4px;padding:12px 15px;background:#eff5fc;border-left:4px solid #174fa2;border-radius:4px;font-size:15px}
 #score{font-variant-numeric:tabular-nums}#reason{margin:4px 0 0}
 @media(max-width:760px){#explore label{flex:1 1 100%}#explore button{flex:1}#reading{padding-inline:6px}#bars{grid-template-columns:repeat(6,minmax(0,1fr))}}
+#bias{margin-top:18px;border-top:4px solid #116559}
+#bias p{margin:.6em 0}
+#bias strong{color:#116559;display:block}
+#bias a{color:#164ea3;display:inline-block;padding:8px 12px 4px 0}
 </style>
 <header><div><strong>DecayBench</strong><span>Experimental design　 /　 Synthetic lab</span></div></header>
 <main><h1>When should you measure again?</h1>
@@ -47,6 +51,16 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 <div id="decision" aria-live="polite"><b id="score"></b><p id="reason"></p></div>
 <div id="explore"><div class="flex"><label>Simulate a possible next reading<select id="reading"></select></label><button id="apply" class="run">Add reading</button><button id="undo">Undo</button></div>
 <p id="trial" role="status"></p></div></section>
+<section id="bias">
+<h2>What if the sensor always reads off by the same amount?</h2>
+<p class="muted">The planner above allows a different offset at every reading. Here we also try one unknown offset held constant after rounding, including for future readings. Both use the same bound and tie rules.</p>
+<div aria-live="polite">
+<p><strong>Offset can vary</strong><span id="vary"></span></p>
+<p><strong>Fixed offset</strong><span id="fixed"></span></p>
+<p id="compatible"></p></div>
+<p class="muted">These synthetic observations cannot establish how a real sensor behaves. A mismatch may also reflect the cooling model or its finite grid.</p>
+<a href="./timing.html">Missing timestamps ↗</a><a href="./adaptive.html">Plan two readings ↗</a>
+</section>
 </div>
 <details><summary>Model, assumptions and reproducibility</summary>
 <p>Temperature at whole minute t is A + (T₀ − A) × (r / 100)ᵗ. The excess above a fixed ambient temperature A retains r percent each minute. We enumerate every integer combination of A from 10 to 35 °C, T₀ from 60 to 95 °C and r from 65 to 98 percent. This gives 31,824 hypotheses.</p>
@@ -73,7 +87,26 @@ function draw(){
  if(choice){ctx.strokeStyle='#116559';ctx.lineWidth=2;ctx.setLineDash([5,3]);ctx.beginPath();ctx.moveTo(x(choice.t),10);ctx.lineTo(x(choice.t),210);ctx.stroke()}
  ctx.fillStyle='#ba4200';for(const [t,v] of obs){ctx.beginPath();ctx.arc(x(t),y(v),5,0,7);ctx.fill()}
 }
+let fixed
+function compareOffsets(){
+ // Minute zero uniquely determines the offset for each surviving curve.
+ // Shift its entire sequence once, then use exact equality at every time.
+ const shifted=d.rows.map(h=>({...h,y:h.y.map(v=>v+obs[0][1]-h.y[0])}))
+ fixed=design(shifted,obs,0)
+ function line(plan){
+  const b=plan.best
+  if(!plan.rows.length)return 'No constant offset fits all readings on this grid.'
+  return plan.rows.length+' compatible curves · '+(b?'minute '+b.t+' · worst spread '+b.span+' pp · largest group '+b.maxN:'20-minute horizon reached')
+ }
+ $('vary').textContent=line(d)
+ $('fixed').textContent=line(fixed)
+ $('compatible').textContent=''
+}
 function preview(){
+ const v=+$('reading').value
+ const n=fixed.rows.filter(h=>h.y[choice.t]===v).length
+ $('compatible').textContent='At minute '+choice.t+', '+v+' °C would leave '+n+' curves with a fixed offset and '+choice.outcomes[$('reading').selectedIndex].n+' with a varying offset.'
+
  const b=choice.outcomes[$('reading').selectedIndex]
  $('trial').textContent=choice.t+' min · '+b.v+' °C · '+b.n+' models remain · retention '+b.lo+'–'+b.hi+'% · spread '+(b.hi-b.lo)+' pp'
 }
@@ -105,6 +138,7 @@ function refresh(restore){
  $('result').hidden=!d.rows.length
  $('status').textContent=d.rows.length?'':'No grid model fits. Check both readings or try a wider sensor bound.'
  if(!d.rows.length)return
+ compareOffsets()
  $('n').textContent=d.rows.length.toLocaleString('en-US')+' / 31,824 models'
  $('range').textContent='Retention '+d.lo+'–'+d.hi+'% per minute · '+obs.map(([t,v])=>t+'m '+v+'°C').join(' / ')
  const best=d.best
