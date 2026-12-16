@@ -30,6 +30,9 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 #rates select{width:100%;max-width:22em}
 #rates p{margin:10px 0}
 #rates[hidden]{display:none}
+#conflict{border-left:5px solid #a04c15}
+#conflict p{margin:10px 0}
+#conflict[hidden],#retry[hidden]{display:none}
 </style>
 <header><div><strong>DecayBench</strong><span>Experimental design　 /　 Synthetic lab</span></div></header>
 <main><h1>When should you measure again?</h1>
@@ -41,6 +44,12 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 <button class="run">Recalculate</button><button type="reset">Reset</button>
 </form>
 <p id="status" role="status"></p>
+<section id="conflict" hidden aria-labelledby="problem">
+<h2 id="problem">What would it take to fit?</h2>
+<p id="minimum"></p><p id="exampleFit"></p><p id="constant"></p>
+<p class="muted">These limits come from the synthetic grid. Check the readings, timing and cooling assumptions first. A wider bound does not establish sensor accuracy.</p>
+<button id="retry" class="run"></button>
+</section>
 <div id="result">
 <div class="grid">
 <section><div class="flex"><h2>Compatible curves</h2><span id="n" class="chip"></span></div>
@@ -180,11 +189,33 @@ function select(o,reading){
  if(reading!==undefined)$('reading').value=String(reading)
  explain(o);preview();draw()
 }
+function closest(a,b){
+ let bound=Infinity,constant=Infinity,count=0,witness
+ for(const h of grid){
+  const x=a-h.y[0],y=b-h.y[2],need=Math.max(Math.abs(x),Math.abs(y))
+  if(x===y)constant=Math.min(constant,need)
+  if(need<bound){bound=need;count=0;witness=h}
+  if(need===bound)count++
+ }
+ return {bound,constant,count,witness}
+}
+function explainConflict(){
+ const [a,b]=obs.map(o=>o[1])
+ const {bound,constant,count,witness:h}=closest(a,b)
+ const signed=x=>x>0?'+'+x:String(x)
+ $('minimum').textContent='With varying offsets, the smallest bound is ±'+bound+' °C. '+count+(count===1?' curve fits':' curves fit')+' at this limit.'+(bound>3?' This exceeds the lab maximum of ±3 °C.':'')
+ $('exampleFit').textContent='One example at '+h.r+'% retention and '+h.ambient+' °C ambient starts at '+h.initial+' °C. The rounded predictions are '+h.y[0]+' and '+h.y[2]+' °C. Offsets of '+signed(a-h.y[0])+' and '+signed(b-h.y[2])+' °C would give '+a+' and '+b+' °C.'
+ $('constant').textContent=Number.isFinite(constant)?'For one fixed offset, the smallest magnitude is '+constant+' °C.'+(constant>3?' This is outside the lab settings.':''):'No fixed offset can fit both readings on this grid. A constant bias cannot change the difference between them.'
+ $('retry').hidden=bound>3
+ $('retry').textContent=bound<=3?'Explore ±'+bound+' °C':''
+ $('retry').onclick=bound<=3?()=>{$('error').value=bound;start();$('error').focus()}:null
+}
 function refresh(restore){
  d=design(grid,obs,err);choice=null
  $('result').hidden=!d.rows.length
- $('status').textContent=d.rows.length?'':'No grid model fits. Check both readings or try a wider sensor bound.'
- if(!d.rows.length)return
+ $('status').textContent=d.rows.length?'':'No grid model fits these readings at the selected bound.'
+ $('conflict').hidden=!!d.rows.length
+ if(!d.rows.length){explainConflict();return}
  compareOffsets()
  $('n').textContent=d.rows.length.toLocaleString('en-US')+' / 31,824 models'
  $('range').textContent='Retention '+d.lo+'–'+d.hi+'% per minute · Compatible grid rates: '+rateRuns(d.rows.map(h=>h.r))+' · '+obs.map(([t,v])=>t+'m '+v+'°C').join(' / ')
@@ -208,7 +239,7 @@ function refresh(restore){
 }
 function start(){obs=[[0,+$('start').value],[2,+$('second').value]];err=+$('error').value;refresh()}
 $('controls').onsubmit=e=>{e.preventDefault();start()}
-$('controls').oninput=()=>{$('result').hidden=true;$('status').textContent='Recalculate to apply these inputs.'}
+$('controls').oninput=()=>{$('conflict').hidden=true;$('result').hidden=true;$('status').textContent='Recalculate to apply these inputs.'}
 $('controls').onreset=()=>setTimeout(start,0)
 $('reading').onchange=preview
 $('apply').onclick=()=>{obs.push([choice.t,+$('reading').value]);refresh()}
