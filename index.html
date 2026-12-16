@@ -41,6 +41,11 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 #omitted h3{font-size:17px;margin:0}
 #omitted p{margin:8px 0}
 #missing{max-width:100%;width:100%}
+#bounds summary{font-weight:700;color:#08594f;cursor:pointer;padding:10px 0}
+#alternatives{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+#alternatives article{padding:12px;border:1px solid #8596ad;border-radius:10px;overflow-wrap:anywhere}
+#alternatives p{margin:6px 0}
+#alternatives .active{background:#edf7f4;border:2px solid #17675d}
 </style>
 <header><div><strong>DecayBench</strong><span>Experimental design　 /　 Synthetic lab</span></div></header>
 <main><h1>When should you measure again?</h1>
@@ -67,6 +72,12 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 </section>
 <section class="hero" aria-live="polite"><h2>Recommended next reading</h2><div class="big" id="when"></div><p id="why"></p><hr><h2>Worst remaining spread</h2><div class="big" id="gain"></div><p id="baseline"></p></section>
 </div>
+<details id="bounds">
+<summary>Compare sensor bounds with the same readings</summary>
+<p id="kept"></p>
+<div id="alternatives"></div>
+<p class="muted">Each row uses the same recorded measurements, including any you added. The offset can vary independently after rounding. Counts refer to whole-percent grid curves. This comparison leaves the experiment unchanged.</p>
+</details>
 <section id="finalGrid" hidden aria-live="polite" style="overflow-wrap:anywhere">
 <h2>How precise is the final estimate?</h2>
 <p id="wholeEnd"></p><p id="fineEnd"></p>
@@ -310,6 +321,30 @@ function finalComparison(){
   return t+' min: '+y+(v<y?' − ':' + ')+Math.abs(v-y)+' = '+v+' °C'
  }).join(' · '):''
 }
+function compareBounds(){
+ if(!$('bounds').open || !d.rows.length)return
+ $('kept').textContent='Recorded: '+obs.map(([t,v])=>t+' min · '+v+' °C').join(' / ')
+ const cards=$('alternatives')
+ cards.replaceChildren()
+ for(let bound=0;bound<=3;bound++){
+  const plan=bound===err?d:design(grid,obs,bound)
+  const card=document.createElement('article')
+  const add=(tag,text)=>{
+   const line=document.createElement(tag)
+   line.textContent=text
+   card.append(line)
+  }
+  if(bound===err)card.className='active'
+  add('strong',(bound?'±'+bound+' °C':'Exact after rounding')+(bound===err?' · Current':''))
+  if(!plan.rows.length)add('p','No compatible curve on this grid.')
+  else{
+   add('p',plan.rows.length+(plan.rows.length===1?' curve':' curves')+' · current spread '+(plan.hi-plan.lo)+' pp')
+   add('p',plan.best?'Minute '+plan.best.t+' · worst remaining spread '+plan.best.span+' pp':'No later minute in this lab.')
+  }
+  cards.append(card)
+ }
+}
+$('bounds').ontoggle=compareBounds
 function refresh(restore){
  fine=null
  d=design(grid,obs,err);choice=null
@@ -317,6 +352,8 @@ function refresh(restore){
  $('status').textContent=d.rows.length?'':'No grid model fits these readings at the selected bound.'
  $('conflict').hidden=!!d.rows.length
  if(!d.rows.length){explainConflict();return}
+ $('controls').querySelector('.run').textContent=obs.length>2?'Restart with first two readings':'Recalculate'
+ compareBounds()
  compareOffsets()
  $('n').textContent=d.rows.length.toLocaleString('en-US')+' / 31,824 models'
  $('range').textContent='Retention '+d.lo+'–'+d.hi+'% per minute · Compatible grid rates: '+rateRuns(d.rows.map(h=>h.r))+' · '+obs.map(([t,v])=>t+'m '+v+'°C').join(' / ')
