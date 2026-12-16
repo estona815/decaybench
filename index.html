@@ -90,6 +90,19 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 <p id="witness"></p>
 <p class="muted">Same readings and varying offset bound. Ranges list consecutive grid values. Neither grid proves an exact physical rate.</p>
 </section>
+<details id="air">
+<summary>Room air now or the sample later?</summary>
+<p>Spend one reading on either target. Compare the widest remaining range of possible retention rates. Smaller is better.</p>
+<div role="status" style="border-left:4px solid #056257;padding:10px 14px;background:#eff5fc">
+<strong id="airLeader"></strong><div id="airScore"></div>
+</div>
+<p class="muted">Room temperature stays constant. Assume an immediate independent air reading with the same offset bound. Both choices use the whole-percent grid. A tie here compares spreads only.</p>
+<label for="airDisplay">Preview a possible room reading</label>
+<select autocomplete="off" id="airDisplay"></select>
+<button type="button" id="airWorst">Widest range</button>
+<p id="airOutcome" aria-live="polite" style="overflow-wrap:anywhere"></p>
+<small>This preview leaves the sample record alone. Recalculating starts the preview at the widest range. No sensor settling time is included.</small>
+</details>
 <details id="shared">
 <summary>Would measuring every minute settle the rate?</summary>
 <p class="muted">Use all recorded readings, then sample every remaining minute through minute 20. Each model can have a different offset at each reading. Only whole-percent grid rates are tested.</p>
@@ -411,6 +424,32 @@ function trace(){
  }
 }
 $('shared').ontoggle=trace
+// Air and sample observations cost one reading each. Compare the same rate objective.
+function compareAir(){
+ const box=$('air'),menu=$('airDisplay')
+ box.hidden=!d.best
+ menu.replaceChildren()
+ if(!d.best)return
+ const bins=new Map()
+ for(const h of d.rows){
+  for(let v=h.ambient-err;v<=h.ambient+err;v++){
+   if(!bins.has(v))bins.set(v,[])
+   bins.get(v).push(h.r)
+  }
+ }
+ const options=Array.from(bins,([v,rates])=>({v,rates,span:Math.max(...rates)-Math.min(...rates)})).sort((a,b)=>a.v-b.v)
+ const worst=options.reduce((a,b)=>b.span>a.span?b:a)
+ const diff=worst.span-d.best.span
+ $('airLeader').textContent=diff===0?'Same worst-case spread':diff<0?'Room air leaves less uncertainty':'The sample leaves less uncertainty'
+ $('airScore').textContent='Room air now: '+worst.span+' pp. Sample at minute '+d.best.t+': '+d.best.span+' pp.'
+ for(const o of options)menu.add(new Option(o.v+' °C',o.v))
+ menu.onchange=()=>{
+  const o=options[menu.selectedIndex]
+  $('airOutcome').textContent='At '+o.v+' °C, '+o.rates.length+(o.rates.length===1?' curve fits':' curves fit')+'. Retention: '+rateRuns(o.rates)+'. Spread: '+o.span+' pp.'
+ }
+ $('airWorst').onclick=()=>{menu.value=String(worst.v);menu.onchange()}
+ $('airWorst').onclick()
+}
 function refresh(restore){
  fine=null
  d=design(grid,obs,err);choice=null
@@ -419,6 +458,7 @@ function refresh(restore){
  $('conflict').hidden=!!d.rows.length
  if(!d.rows.length){explainConflict();return}
  $('controls').querySelector('.run').textContent=obs.length>2?'Restart with first two readings':'Recalculate'
+ compareAir()
  $('shared').hidden=!d.best
  trace()
  compareBounds()
