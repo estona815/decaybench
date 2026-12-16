@@ -37,6 +37,10 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 #resolution{border-top:1px solid #d8dfea;margin-top:18px;padding-top:12px}
 #fineNote{background:#edf6f4;padding:14px;border-radius:10px}
 #fineNote p{margin:6px 0}
+#omitted{border-left:4px solid #98510c;background:#fff4df;color:#553109;padding:12px;margin:14px 0;overflow-wrap:anywhere}
+#omitted h3{font-size:17px;margin:0}
+#omitted p{margin:8px 0}
+#missing{max-width:100%;width:100%}
 </style>
 <header><div><strong>DecayBench</strong><span>Experimental design　 /　 Synthetic lab</span></div></header>
 <main><h1>When should you measure again?</h1>
@@ -82,6 +86,14 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 <details id="resolution"><summary>Compare both grids</summary>
 <div id="fineNote" aria-live="polite"><strong id="fineBest"></strong>
 <p id="fineCost"></p><p id="finePreview"></p><p id="fineExample"></p></div>
+<div id="omitted">
+<h3>What could the original grid miss?</h3>
+<p id="newCount" role="status"></p>
+<div id="newReadings">
+<label>Inspect a finer-grid reading<select id="missing"></select></label>
+<p id="proof" aria-live="polite"></p>
+<small>This example does not add a reading to the original planner. A missing option can reflect grid spacing alone.</small>
+</div></div>
 <p class="muted">The ranges show endpoints only. Intermediate rates can be missing. Both searches are finite. Neither proves a bound for continuous rates. Change the selected minute or reading above to compare another outcome.</p></details></section>
 <section id="bias">
 <h2>What if the sensor always reads off by the same amount?</h2>
@@ -187,11 +199,34 @@ function tenthGrid(start,bound){
  }
  return rows
 }
+function extraOutcomes(option){
+ const minute=option.t
+ const original=new Set(choice.outcomes.map(x=>x.v))
+ const added=option.outcomes.filter(x=>!original.has(x.v)).sort((x,y)=>x.v-y.v)
+ $('newCount').textContent='Minute '+minute+' · '+original.size+' possible readings on the original grid, '+option.outcomes.length+' on the finer grid. '+(added.length?added.length+' only on the finer grid.':'Both grids allow the same readings. Their compatible curves can still differ.')
+ const menu=$('missing')
+ $('newReadings').hidden=!added.length
+ menu.replaceChildren(...added.map(x=>new Option(x.v+' °C · '+x.n+(x.n===1?' curve':' curves'),x.v)))
+ $('proof').textContent=''
+ menu.onchange=null
+ if(!added.length)return
+ menu.onchange=()=>{
+  const v=Number(menu.value)
+  const h=fine.rows.find(x=>Math.abs(x.y[minute]-v)<=err)
+  const trace=[...obs,[minute,v]].map(([t,y])=>{
+   const delta=y-h.y[t]
+   return t+' min: '+h.y[t]+(delta<0?' − ':' + ')+Math.abs(delta)+' = '+y+' °C'
+  })
+  $('proof').textContent='At '+h.r/10+'% retention, start at '+h.initial+' °C in '+h.ambient+' °C air. Rounded prediction plus offset at each step: '+trace.join(' · ')+'.'
+ }
+ menu.onchange()
+}
 function compareGrid(){
  if(!$('resolution').open||!choice||!d.best)return
  if(!fine)fine=design(tenthGrid(obs[0][1],err),obs,err)
  const coarse=d.best,next=fine.best,at=t=>fine.options.find(o=>o.t===t)
  const a=choice.outcomes[$('reading').selectedIndex],b=at(choice.t).outcomes.find(o=>o.v===a.v)
+ extraOutcomes(at(choice.t))
  $('fineBest').textContent='Recommended minute · '+coarse.t+' on the original grid, '+next.t+' on the finer grid'
  $('fineCost').textContent='On the finer grid, minute '+coarse.t+' leaves up to '+at(coarse.t).span/10+' percentage points of spread. The best achievable worst spread is '+next.span/10+' points.'
  $('finePreview').textContent='Minute '+choice.t+' at '+a.v+' °C · Original '+a.lo+'–'+a.hi+'%. Finer '+b.lo/10+'–'+b.hi/10+'%.'
