@@ -67,6 +67,13 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 </section>
 <section class="hero" aria-live="polite"><h2>Recommended next reading</h2><div class="big" id="when"></div><p id="why"></p><hr><h2>Worst remaining spread</h2><div class="big" id="gain"></div><p id="baseline"></p></section>
 </div>
+<section id="finalGrid" hidden aria-live="polite" style="overflow-wrap:anywhere">
+<h2>How precise is the final estimate?</h2>
+<p id="wholeEnd"></p><p id="fineEnd"></p>
+<p id="finalNote" style="border-left:4px solid #056257;padding:10px;background:#eff5fc"></p>
+<p id="witness"></p>
+<p class="muted">Same readings and varying offset bound. Ranges list consecutive grid values. Neither grid proves an exact physical rate.</p>
+</section>
 <section id="compare"><h2>Compare measurement times</h2>
 <p class="muted">Select a minute below. The top number is the widest remaining range of retention rates in percentage points. Shorter bars are better.</p>
 <div id="bars" aria-label="Candidate times"></div>
@@ -146,14 +153,14 @@ function compareOffsets(){
  $('fixed').textContent=line(fixed)
  $('compatible').textContent=''
 }
-function rateRuns(values){
+function rateRuns(values,scale=1){
  const runs=[]
  for(const v of [...new Set(values)].sort((a,b)=>a-b)){
   const last=runs.at(-1)
   if(last && last[1]+1===v)last[1]=v
   else runs.push([v,v])
  }
- return runs.map(([a,b])=>a===b?a+'%':a+'–'+b+'%').join(', ')
+ return runs.map(([a,b])=>a===b?a/scale+'%':a/scale+'–'+b/scale+'%').join(', ')
 }
 function inspectRates(b){
  const byRate=new Map()
@@ -290,6 +297,19 @@ function explainConflict(){
  $('retry').textContent=bound<=3?'Explore ±'+bound+' °C':''
  $('retry').onclick=bound<=3?()=>{$('error').value=bound;start();$('error').focus()}:null
 }
+function finalComparison(){
+ const rows=tenthGrid(obs[0][1],err)
+ const rates=[...new Set(rows.map(h=>h.r))].sort((a,b)=>a-b)
+ const span=rates.at(-1)-rates[0]
+ $('wholeEnd').textContent='Whole percentages · '+rateRuns(d.rows.map(h=>h.r))+' · spread '+(d.hi-d.lo)+' pp'
+ $('fineEnd').textContent='Tenths of a percent · '+rateRuns(rates,10)+' · spread '+span/10+' pp'
+ const extra=rows.find(h=>h.r%10!==0)
+ $('finalNote').textContent=!extra?'Both grids admit the same rates.':d.lo===d.hi?'The single rate on the original grid is a consequence of the spacing. Other rates fit too.':span>10*(d.hi-d.lo)?'The finer grid widens the range.':'The endpoints agree, but additional rates fit between them.'
+ $('witness').textContent=extra?'Example at '+extra.r/10+'% per minute in '+extra.ambient+' °C air. Rounded prediction and offset at each reading · '+obs.map(([t,v])=>{
+  const y=extra.y[t]
+  return t+' min: '+y+(v<y?' − ':' + ')+Math.abs(v-y)+' = '+v+' °C'
+ }).join(' · '):''
+}
 function refresh(restore){
  fine=null
  d=design(grid,obs,err);choice=null
@@ -311,6 +331,9 @@ function refresh(restore){
  b.innerHTML=o.span+'<i style="height:'+(2+o.span*60/Math.max(1,d.hi-d.lo))+'px"></i><small>'+o.t+'m</small>'
  b.onclick=()=>select(o);$('bars').append(b)
  }
+ $('finalGrid').hidden=!!best
+ $('compare').querySelector('.muted').hidden=!best
+ if(!best)finalComparison()
  $('refine').hidden=!best
  $('undo').disabled=obs.length<=2
  $('reading').disabled=$('apply').disabled=!best
