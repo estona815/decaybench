@@ -33,6 +33,10 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 #conflict{border-left:5px solid #a04c15}
 #conflict p{margin:10px 0}
 #conflict[hidden],#retry[hidden]{display:none}
+#resolution summary{cursor:pointer;color:#08594f;font-weight:700;padding:6px 0}
+#resolution{border-top:1px solid #d8dfea;margin-top:18px;padding-top:12px}
+#fineNote{background:#edf6f4;padding:14px;border-radius:10px}
+#fineNote p{margin:6px 0}
 </style>
 <header><div><strong>DecayBench</strong><span>Experimental design　 /　 Synthetic lab</span></div></header>
 <main><h1>When should you measure again?</h1>
@@ -72,6 +76,13 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 <p id="nearest" role="status"></p>
 <p class="muted">This preview uses the varying offset. Counts describe the grid, not probabilities.</p>
 </div></div></section>
+<section id="refine">
+<h2>Would a finer grid change the answer?</h2>
+<p class="muted">The planner tests whole percentages. Keep your observations and varying offset, then test every tenth of a percentage point from 65% to 98%. The main planner stays on its original grid.</p>
+<details id="resolution"><summary>Compare both grids</summary>
+<div id="fineNote" aria-live="polite"><strong id="fineBest"></strong>
+<p id="fineCost"></p><p id="finePreview"></p><p id="fineExample"></p></div>
+<p class="muted">The ranges show endpoints only. Intermediate rates can be missing. Both searches are finite. Neither proves a bound for continuous rates. Change the selected minute or reading above to compare another outcome.</p></details></section>
 <section id="bias">
 <h2>What if the sensor always reads off by the same amount?</h2>
 <p class="muted">The planner above allows a different offset at every reading. Here we also try one unknown offset held constant after rounding, including for future readings. Both use the same bound and tie rules.</p>
@@ -157,12 +168,46 @@ function inspectRates(b){
  }
  probe.onchange()
 }
+// Store tenths as integers. Cache rounded temperature drops for each rate and initial gap.
+const drops=new Map()
+let fine=null
+function tenthGrid(start,bound){
+ const rows=[]
+ for(let r=650;r<=980;r++){
+  const powers=Array.from({length:21},(_,t)=>[BigInt(r)**BigInt(t),1000n**BigInt(t)])
+  for(let initial=Math.max(60,start-bound);initial<=Math.min(95,start+bound);initial++){
+   for(let ambient=10;ambient<=35;ambient++){
+    const delta=initial-ambient,key=100*r+delta
+    if(!drops.has(key))drops.set(key,powers.map(([p,q])=>Number((2n*BigInt(delta)*p+q)/(2n*q))))
+    const drop=drops.get(key)
+    if(obs.every(([t,v])=>Math.abs(ambient+drop[t]-v)<=bound))
+      rows.push({r,initial,ambient,y:drop.map(x=>ambient+x)})
+   }
+  }
+ }
+ return rows
+}
+function compareGrid(){
+ if(!$('resolution').open||!choice||!d.best)return
+ if(!fine)fine=design(tenthGrid(obs[0][1],err),obs,err)
+ const coarse=d.best,next=fine.best,at=t=>fine.options.find(o=>o.t===t)
+ const a=choice.outcomes[$('reading').selectedIndex],b=at(choice.t).outcomes.find(o=>o.v===a.v)
+ $('fineBest').textContent='Recommended minute · '+coarse.t+' on the original grid, '+next.t+' on the finer grid'
+ $('fineCost').textContent='On the finer grid, minute '+coarse.t+' leaves up to '+at(coarse.t).span/10+' percentage points of spread. The best achievable worst spread is '+next.span/10+' points.'
+ $('finePreview').textContent='Minute '+choice.t+' at '+a.v+' °C · Original '+a.lo+'–'+a.hi+'%. Finer '+b.lo/10+'–'+b.hi/10+'%.'
+ const extreme=b.lo<10*a.lo?b.lo:b.hi>10*a.hi?b.hi:null
+ const h=extreme&&fine.rows.find(x=>x.r===extreme&&Math.abs(x.y[choice.t]-a.v)<=err)
+ $('fineExample').textContent=h?'A newly visible curve starts at '+h.initial+' °C in '+h.ambient+' °C air and retains '+h.r/10+'% per minute. Rounded predictions before offsets (minute → °C) · '+[...obs,[choice.t,a.v]].map(([t])=>t+' → '+h.y[t]).join(', ')+'.':'Both grids give the same endpoints for this reading.'
+}
+$('resolution').ontoggle=compareGrid
 function preview(){
  const v=+$('reading').value
  const n=fixed.rows.filter(h=>h.y[choice.t]===v).length
  $('compatible').textContent='At minute '+choice.t+', '+v+' °C would leave '+n+' curves with a fixed offset and '+choice.outcomes[$('reading').selectedIndex].n+' with a varying offset.'
 
  const b=choice.outcomes[$('reading').selectedIndex]
+ compareGrid()
+
  inspectRates(b)
  $('trial').textContent=choice.t+' min · '+b.v+' °C · '+b.n+' models remain · retention '+b.lo+'–'+b.hi+'% · spread '+(b.hi-b.lo)+' pp'
 }
@@ -211,6 +256,7 @@ function explainConflict(){
  $('retry').onclick=bound<=3?()=>{$('error').value=bound;start();$('error').focus()}:null
 }
 function refresh(restore){
+ fine=null
  d=design(grid,obs,err);choice=null
  $('result').hidden=!d.rows.length
  $('status').textContent=d.rows.length?'':'No grid model fits these readings at the selected bound.'
@@ -230,6 +276,7 @@ function refresh(restore){
  b.innerHTML=o.span+'<i style="height:'+(2+o.span*60/Math.max(1,d.hi-d.lo))+'px"></i><small>'+o.t+'m</small>'
  b.onclick=()=>select(o);$('bars').append(b)
  }
+ $('refine').hidden=!best
  $('undo').disabled=obs.length<=2
  $('reading').disabled=$('apply').disabled=!best
  $('decision').hidden=!best
