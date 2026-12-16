@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DecayBench · One reading left</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f6ee;color:#153432;max-width:780px;padding:20px;margin:auto;font:16px/1.5 system-ui}
+a{color:#06675e}h1{font: bold clamp(32px,6vw,52px)/1.05 Georgia;margin:22px 0 12px;letter-spacing:-.03em}h2{font-size:1.3em;margin:0}
+article{background:white;border:1px solid #c5d7ce;border-radius:16px;padding:20px;margin:16px 0}
+.controls,.line{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+label{flex:auto;font-weight:650}select,button{font:inherit;border:1px solid #438071;padding:9px;border-radius:7px;color:inherit;background:white;cursor:pointer}
+select{display:block;width:100%;margin-top:4px}button:hover{background:#def3ea}
+.track{height:14px;background:#edf1ee;margin:6px 0;border-radius:8px;overflow:hidden}
+.bar{height:100%;background:#047565}.sample{background:#935017}
+small{display:block;color:#415a55;font-size:14px;margin-bottom:16px}
+b{font-variant-numeric:tabular-nums}#result{border-top:1px solid #bfcfc6;margin-top:16px;padding-top:16px}
+summary{cursor:pointer;font-weight:bold}p{margin:8px 0 16px}#why{margin-bottom:0}
+</style>
+<a href="continuous.html">← Compare cooling curves</a>
+<h1>One reading left. Room or sample?</h1>
+<p>At minute 2, your sample has gone from 80 °C to 55 °C. You can read the air now or the sample once more before class ends. Which choice leaves less room for disagreement about the cooling rate?</p>
+<div class="controls">
+<label>Last minute available<select id="time"></select></label>
+<label>Room sensor offset<select id="error"><option value="0">None</option><option value="1" selected>Up to ±1 °C</option><option value="2">Up to ±2 °C</option><option value="3">Up to ±3 °C</option></select></label></div>
+<article>
+<b>Worst remaining spread</b>
+<small>Percentage points of heat retained per minute above room temperature. Shorter is better. Both scales run from 0 to 18.</small>
+<div id="bars"></div>
+<div role="status" id="result"><h2 id="answer"></h2><p id="why"></p></div>
+</article>
+<b>Try the same sensor with one more minute</b>
+<p>Set the room offset bound to ±2 °C. Predict the better measurement before switching deadlines.</p>
+<button data-t="10">End at 10</button> <button data-t="11">End at 11</button> <button data-t="20">End at 20</button>
+<p>These buttons also set the room offset bound to ±2 °C.</p>
+<details><summary>How does a display limit the cooling rate?</summary>
+<p>Start S and room A vary continuously from 60 to 95 °C and 10 to 35 °C respectively. After t minutes the sample is A + (S − A) × rᵗ, with r between 0.65 and 0.98. Round half up to a whole degree, then add an independent integer offset. The sample offset is always bounded by ±1 °C. Even with no offset, the room reading is rounded.</p>
+<p>For a room display v with offset bound e, intersect [v − e − 0.5, v + e + 0.5) with the room range. The first two sample displays constrain S to [78.5, 81.5) and the second temperature M to [53.5, 56.5). Since r² = (M − A)/(S − A), the lowest possible limit uses the highest S and A and lowest M. Reverse those choices for the upper limit. Clip both to the allowed rate range.</p>
+<p>Take the widest interval across possible displays for each measurement. Compare the room option to the best sample time from minute 3 through the deadline. Equal spreads favor earlier times. Synthetic cases only. No probabilities, waiting penalty or instrument tests.</p>
+<p>Run <code>python3 -B deadline.py</code> in the extracted source folder to check all values. Generated with OpenAI Codex.</p></details>
+<script type="application/json" id="numbers">
+{"sample": [[17.3912687, 47, 3], [17.3912687, 41, 4], [17.1274246, 37, 5], [14.6312993, 35, 6], [12.6735282, 34, 7], [11.5981413, 33, 8], [10.7166466, 32, 9], [10.2611035, 32, 10], [9.8787697, 32, 11], [9.5031536, 32, 12], [9.2894838, 31, 13], [9.15837, 31, 14], [9.0604822, 31, 15], [8.9871197, 31, 16], [8.9320116, 31, 17], [8.8905658, 31, 18], [8.859381, 31, 19], [8.8359184, 31, 20]], "air": [[7.467128678149571, 32], [8.765381825011309, 31], [9.942023215592133, 30], [11.013758210376789, 29]]}
+</script>
+<script>
+const $=id=>document.getElementById(id), data=JSON.parse($('numbers').textContent)
+for(const [,,t] of data.sample)$('time').add(new Option('Minute '+t,t))
+$('time').value=20
+function show(){
+ const t=Number($('time').value), air=data.air[$('error').value]
+ const best=data.sample.filter(x=>x[2]<=t).reduce((a,b)=>a[0]<=b[0]?a:b)
+ const now=air[0]<=best[0]
+ $('bars').innerHTML=[air,best].map(([width,v,m])=>'<div class="line"><b>'+(m?'Sample · minute '+m:'Room · now')+'</b><b>'+width.toFixed(3)+' pp</b></div><div class="track"><div class="bar '+(m?'sample':'')+'" style="width:'+100*width/18+'%"></div></div><small>One worst-case display · '+v+' °C</small>').join('')
+ $('answer').textContent=now?'Measure the room now':'Measure the sample at minute '+best[2]
+ $('why').textContent='The worst spread is '+Math.abs(air[0]-best[0]).toFixed(3)+' percentage points smaller. '+(now?'No need to wait.':'This takes '+(best[2]-2)+' more minutes.')
+}
+for(const id of ['time','error'])$(id).onchange=show
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{$('time').value=b.dataset.t;$('error').value=2;show()})
+show()
+</script></html>
