@@ -106,7 +106,7 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 <select autocomplete="off" id="airDisplay"></select>
 <button type="button" id="airWorst">Widest varying range</button>
 <p id="airOutcome" aria-live="polite" style="overflow-wrap:anywhere"></p>
-<div style="border-left:4px solid #a44718;padding:10px 14px;background:#fff4e8;overflow-wrap:anywhere" aria-live="polite"><strong id="stableOutcome"></strong><div id="airProof"></div></div>
+<div style="border-left:4px solid #a44718;padding:10px 14px;background:#fff4e8;overflow-wrap:anywhere" aria-live="polite"><strong id="stableOutcome"></strong><div id="airProof"></div><div id="airGap" style="margin-top:8px;font-weight:600"></div></div>
 <small>This preview leaves the sample record alone. Recalculating starts the preview at the widest range. No sensor settling time is included.</small>
 </details>
 <details id="shared">
@@ -453,10 +453,57 @@ function compareStableAir(){
  if(delta*variableGap<0)note.textContent='The preferred target reverses. Check how the thermometer behaves before choosing.'
 }
 let variableGap
+// A common integer offset translates the starting display and air display
+// equally. For each later reading y, intersect y-1/2 <= v+(s-v)r^t < y+1/2.
+// Endpoints are nonnegative rational roots. Compare by cross powers so half
+// ties and very narrow intervals do not depend on floating point rounding.
+function fixedAirRange(record,bound,v){
+ const s=record[0][1]
+ const shift=Math.max(-bound,s-95,v-35)
+ if(shift>Math.min(bound,s-60,v-10))return {reason:'offset'}
+ const root=(n,d,t=1)=>[BigInt(n),BigInt(d),BigInt(t)]
+ const compare=([a,b,i],[c,d,j])=>a**j*d**i-c**i*b**j
+ let low=root(65,100),high=root(98,100),closed=true
+ for(const [t,y] of record.slice(1)){
+  const twice=2*(y-v),den=2*(s-v)
+  if(twice+1<=0)return {reason:'readings'}
+  const a=root(Math.max(0,twice-1),den,t),b=root(twice+1,den,t)
+  if(compare(a,low)>0n)low=a
+  if(compare(b,high)<=0n){high=b;closed=false}
+ }
+ const order=compare(low,high)
+ if(order>0n||(!closed&&order===0n))return {reason:'readings'}
+ function firstBeyond(endpoint,includeEqual){
+  let l=650,r=981
+  while(l<r){
+   const m=(l+r)>>1,cmp=compare(root(m,1000),endpoint)
+   if(cmp<0n||(!includeEqual&&cmp===0n))l=m+1
+   else r=m
+  }
+  return l
+ }
+ const first=firstBeyond(low,true),last=firstBeyond(high,!closed)-1
+ return {reason:first<=last?'tenth':'between',first,last}
+}
+function showGap(v){
+ const gap=fixedAirRange(obs,err,v)
+ const target=$('airGap')
+ if(gap.reason==='offset')target.textContent='No shared offset puts both the start and room air inside the model limits. Changing the rate cannot help.'
+ else if(gap.reason==='readings')target.textContent='Even allowing any retention from 65% through 98%, no fixed offset fits every display. Check the readings and model assumptions.'
+ else if(gap.reason==='between')target.textContent='Some continuous rates fit, but even a 0.1 percentage point grid misses them. The timing scores above stay on the original grid.'
+ else{
+  const {first,last}=gap
+  const range=first===last?first/10+'%':first/10+'–'+last/10+'%'
+  target.textContent='The whole-percent grid missed a fit. On the 0.1 percentage point grid, '+(last-first+1)+' '+(first===last?'rate fits':'rates fit')+' ('+range+'). The timing scores above stay on the original grid.'
+ }
+}
 function showFixedAir(v){
+ $('airGap').textContent=''
+
  const out=$('stableOutcome'),proof=$('airProof')
  proof.textContent=''
  if(!fixed.rows.length){
+  showGap(v)
   out.textContent='Fixed offset: the sample readings alone already rule out every curve on this grid.'
   return
  }
@@ -466,7 +513,7 @@ function showFixedAir(v){
   const possible=[...new Set(fixed.rows.map(predicted))].sort((a,b)=>a-b)
   const below=possible.filter(n=>n<v).at(-1),above=possible.find(n=>n>v)
   out.textContent='Fixed offset: no curve fits '+v+' °C on the whole-percent grid. Nearby compatible displays: '+[below,above].filter(n=>n!==undefined).join(' and ')+' °C.'
-  proof.textContent='This rules out a grid fit, not a physical measurement. A finer grid may give a different answer.'
+  showGap(v)
   return
  }
  const rates=matches.map(h=>h.r)
