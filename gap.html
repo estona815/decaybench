@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DecayBench · Inside a missing interval</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f4f8;color:#18283e;font:16px/1.5 system-ui,sans-serif}
+main{max-width:830px;margin:auto;padding:22px 4%}a{color:#154d77}h1{font-size:clamp(26px,5vw,38px);line-height:1.12;letter-spacing:-.03em}h2{font-size:19px;margin:0}
+section,details{background:white;border:1px solid #d9dfeb;padding:clamp(12px,3vw,24px);border-radius:14px;margin-top:16px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+button{font:inherit;font-size:15px;padding:9px 8px;border-radius:8px;color:inherit;background:white;border:1px solid #8195a6;cursor:pointer}
+button[aria-pressed=true]{background:#112741;color:white}input{width:100%;min-height:32px;accent-color:#056755;margin:8px 0}summary{font-weight:650;cursor:pointer}
+:focus-visible{outline:3px solid #bc4b10;outline-offset:3px}
+#answer{font-weight:700;background:#d7f6ec;color:#004a3b;padding:12px;border-radius:8px}#answer.no{background:#ffebdc;color:#843805}
+.track{height:24px;background:#e5eaf1;position:relative;border-radius:4px;margin:4px 0 12px}.band{height:100%;background:#007e6a;position:absolute;border-radius:4px}.pin{height:34px;width:3px;position:absolute;top:-5px;background:#112741;box-shadow:0 0 0 1px white}
+small{color:#46576e}strong{font-variant-numeric:tabular-nums}#why p{border-top:1px solid #d9dfeb;padding-top:10px;font-size:15px}
+</style>
+<main>
+<header><a href="./index.html#refine">← DecayBench</a><small>FIXED EXAMPLE · SIMULATION</small></header>
+<h1>Can two rates fit while one between them fails?</h1>
+<p>Start at 80 °C. Read 55 °C at minute 2. Suppose the next display is 31 °C. Try three retention rates, then move that last reading one minute later.</p>
+<section>
+<div class="row"><h2>When does it read 31 °C?</h2><div id="times"><button>15 min</button> <button>16 min</button></div></div>
+<p id="answer" role="status"></p>
+<div class="row" id="rates"><button>73.53%</button><button>73.55%</button><button>73.58%</button></div>
+<label for="rate" class="row" style="margin-top:15px">Retention per minute <strong id="current"></strong></label>
+<input type="range" min="7350" max="7360" step="1" value="7355" id="rate" autocomplete="off">
+<div class="row"><small>73.50%</small><small>73.60%</small></div>
+<div id="chart" aria-hidden="true"></div>
+<p id="intervals"></p>
+<small>Green shows feasible rates in this narrow window. The dark marker is your choice. Bounds are rounded for display. The test uses exact integer powers.</small>
+</section>
+<section><h2>Which reading rules it out?</h2>
+<p>Test every integer start from 79 to 81 °C and room temperature from 10 to 35 °C. Only two combinations can fit anywhere in this window at minute 15. Both start at 79 °C.</p>
+<div id="why"></div>
+<p>Round to the nearest degree, with half degrees rounded up. A separate offset of −1, 0 or +1 °C can apply each time. A 79 °C start can therefore display 80 °C.</p>
+</section>
+<details><summary>Why is there a gap?</summary>
+<p>For air temperature A, start S and retention r, the temperature at minute t is A + (S − A) × rᵗ. To display 55 °C, the raw value must be at least 53.5 and below 56.5 °C. For 31 °C it must be at least 29.5 and below 32.5 °C.</p>
+<p>At 30 °C room temperature, a rate at or above √(26.5/49) makes the minute 2 reading too high. At 29 °C room temperature, a rate below the fifteenth root of 0.01 makes the minute 15 reading too low. The two limits leave a gap. Waiting until minute 16 removes the entire 29 °C band in this window.</p>
+<p>Room and starting temperatures are restricted to integers. Only the rate varies continuously. A different sensor model could change these intervals. This example does not use your planner entries or measure real sensor behavior.</p></details>
+<p><a href="./index.html">Return to the planner</a></p>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+let minute=15
+const temps=[30,29]
+function check(s,a,t,y,r){
+ const d=10000n**BigInt(t),n=BigInt(a)*d+BigInt(s-a)*BigInt(r)**BigInt(t)
+ const rounded=Number((2n*n+d)/(2n*d))
+ return {rounded,ok:Math.abs(y-rounded)<=1}
+}
+function render(){
+ const r=Number(el('rate').value),pct=(r/100).toFixed(2)+'%'
+ const test=(s,a)=>check(s,a,2,55,r).ok&&check(s,a,minute,31,r).ok
+ const fits=[]
+ for(let s=79;s<=81;s++)for(let a=10;a<=35;a++)if(test(s,a))fits.push(s+' °C start, '+a+' °C room')
+ el('current').textContent=pct
+ el('rate').setAttribute('aria-valuetext',pct)
+ el('answer').textContent=pct+' at minute '+minute+' · '+(fits.length?'Fits with '+fits.join(' or ')+'.':'No matching curve.')
+ el('answer').className=fits.length?'':'no'
+ for(const [id,value] of [['times',minute],['rates',r]])for(const b of el(id).children)b.setAttribute('aria-pressed',b.dataset.value===String(value))
+ el('chart').replaceChildren()
+ el('why').replaceChildren()
+ for(const a of temps){
+  const low=Math.max(.735,Math.sqrt((53.5-a)/(79-a)),Math.pow(Math.max(0,29.5-a)/(79-a),1/minute))
+  const high=Math.min(.736,Math.sqrt((56.5-a)/(79-a)),Math.pow((32.5-a)/(79-a),1/minute))
+  const label=document.createElement('small')
+  label.textContent=a+' °C room'
+  const line=document.createElement('div');line.className='track'
+  if(high>low){
+   const band=document.createElement('div');band.className='band'
+   band.style.left=(low-.735)*100000+'%';band.style.width=(high-low)*100000+'%';line.append(band)
+  }
+  const pin=document.createElement('div');pin.className='pin';pin.style.left='calc('+((r-7350)*10)+'% - 1.5px)'
+  line.append(pin);el('chart').append(label,line)
+  const p=document.createElement('p')
+  p.textContent=a+' °C room · '+[[2,55],[minute,31]].map(([t,y])=>{
+   const v=check(79,a,t,y,r)
+   return 'Minute '+t+' rounds to '+v.rounded+' °C. '+(v.ok?'Can display ':'Cannot display ')+y+' °C.'
+  }).join(' ')
+  el('why').append(p)
+ }
+ el('intervals').textContent='30 °C room fits below about 73.5402%. '+(minute===15?'29 °C room fits from about 73.5642%.':'29 °C room no longer fits anywhere in view.')
+}
+for(const [id,values] of [['times',[15,16]],['rates',[7353,7355,7358]]]){
+ Array.from(el(id).children).forEach((b,i)=>{
+  b.dataset.value=values[i]
+  b.onclick=()=>{if(id==='times')minute=values[i];else el('rate').value=values[i];render()}
+ })
+}
+el('rate').oninput=render
+render()
+</script></html>
