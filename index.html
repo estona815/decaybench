@@ -94,10 +94,15 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 <summary>Room air now or the sample later?</summary>
 <p>Spend one reading on either target. Compare the widest remaining range of possible retention rates. Smaller is better.</p>
 <div role="status" style="border-left:4px solid #056257;padding:10px 14px;background:#eff5fc">
-<strong id="airLeader"></strong><div id="airScore"></div>
+<small>Offset can change between readings</small><br><strong id="airLeader"></strong><div id="airScore"></div>
 </div>
-<p class="muted">Room temperature stays constant. Assume an immediate independent air reading with the same offset bound. Both choices use the whole-percent grid. A tie here compares spreads only.</p>
-<label for="airDisplay">Preview a possible room reading</label>
+<div role="status" style="margin:8px 0;border-left:4px solid #a44718;padding:10px 14px;background:#fff4e8">
+<small>Same thermometer, one fixed offset</small><br>
+<strong id="stableLeader"></strong><div id="stableScore"></div>
+</div>
+<p id="switchNote" style="font-weight:650"></p>
+<p class="muted">Room temperature stays constant. On the whole-percent grid, both readings have the same error bound. A fixed thermometer offset shifts air and sample together, so it cancels in their difference after rounding. A tie compares spreads only.</p>
+<label for="airDisplay">Preview room air with a varying offset</label>
 <select autocomplete="off" id="airDisplay"></select>
 <button type="button" id="airWorst">Widest range</button>
 <p id="airOutcome" aria-live="polite" style="overflow-wrap:anywhere"></p>
@@ -425,6 +430,28 @@ function trace(){
 }
 $('shared').ontoggle=trace
 // Air and sample observations cost one reading each. Compare the same rate objective.
+function compareStableAir(){
+ const title=$('stableLeader'),score=$('stableScore'),note=$('switchNote')
+ title.textContent=score.textContent=note.textContent=''
+ if(!d.best)return
+ if(!fixed.best){
+   title.textContent='No fixed offset fits these readings.'
+   return
+ }
+ const bins=new Map()
+ for(const h of fixed.rows){
+   const v=h.ambient+h.y[0]-h.initial
+   const group=bins.get(v)||[h.r,h.r]
+   bins.set(v,[Math.min(group[0],h.r),Math.max(group[1],h.r)])
+ }
+ const spread=Math.max(...Array.from(bins.values(),([lo,hi])=>hi-lo))
+ const b=fixed.best
+ const delta=spread-b.span
+ title.textContent=delta===0?'Same worst-case spread':delta<0?'Room air leaves less uncertainty':'The sample leaves less uncertainty'
+ score.textContent='Room air now: '+spread+' pp. Sample at minute '+b.t+': '+b.span+' pp.'
+ if(delta*variableGap<0)note.textContent='The preferred target reverses. Check how the thermometer behaves before choosing.'
+}
+let variableGap
 function compareAir(){
  const box=$('air'),menu=$('airDisplay')
  box.hidden=!d.best
@@ -439,7 +466,7 @@ function compareAir(){
  }
  const options=Array.from(bins,([v,rates])=>({v,rates,span:Math.max(...rates)-Math.min(...rates)})).sort((a,b)=>a.v-b.v)
  const worst=options.reduce((a,b)=>b.span>a.span?b:a)
- const diff=worst.span-d.best.span
+ const diff=worst.span-d.best.span;variableGap=diff
  $('airLeader').textContent=diff===0?'Same worst-case spread':diff<0?'Room air leaves less uncertainty':'The sample leaves less uncertainty'
  $('airScore').textContent='Room air now: '+worst.span+' pp. Sample at minute '+d.best.t+': '+d.best.span+' pp.'
  for(const o of options)menu.add(new Option(o.v+' °C',o.v))
@@ -463,6 +490,7 @@ function refresh(restore){
  trace()
  compareBounds()
  compareOffsets()
+ compareStableAir()
  $('n').textContent=d.rows.length.toLocaleString('en-US')+' / 31,824 models'
  $('range').textContent='Retention '+d.lo+'–'+d.hi+'% per minute · Compatible grid rates: '+rateRuns(d.rows.map(h=>h.r))+' · '+obs.map(([t,v])=>t+'m '+v+'°C').join(' / ')
  const best=d.best
