@@ -1,5 +1,13 @@
 # DecayBench
 
+ 
+## What if the student takes the reading late?
+
+Open [late.html](late.html) offline. With class ending at minute 10 and up to one minute of delay, switch between keeping and losing the actual minute. Compare the two rates that give the same display. The graph compares worst-case spreads in percentage points. Smaller is better.
+
+Run `python3 -B late.py` here to recompute and check the embedded data. Each plan must fit the deadline even at maximum delay. For each display, keeping time separates feasible rates by minute. Losing time pools them before taking the widest span. Each strategy chooses its own earliest minimizer. Five of 192 synthetic settings change the preferred measurement. The settings overlap and do not estimate classroom frequencies. Developed with OpenAI Codex.
+
+
 Open index.html with engine.js in the same folder. A modern browser runs the lab offline. No package install or API key is required.
 
 ![Default interactive experiment](design.png)
