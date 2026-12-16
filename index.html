@@ -102,10 +102,11 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 </div>
 <p id="switchNote" style="font-weight:650"></p>
 <p class="muted">Room temperature stays constant. On the whole-percent grid, both readings have the same error bound. A fixed thermometer offset shifts air and sample together, so it cancels in their difference after rounding. A tie compares spreads only.</p>
-<label for="airDisplay">Preview room air with a varying offset</label>
+<label for="airDisplay">Preview the same air reading under both assumptions</label>
 <select autocomplete="off" id="airDisplay"></select>
-<button type="button" id="airWorst">Widest range</button>
+<button type="button" id="airWorst">Widest varying range</button>
 <p id="airOutcome" aria-live="polite" style="overflow-wrap:anywhere"></p>
+<div style="border-left:4px solid #a44718;padding:10px 14px;background:#fff4e8;overflow-wrap:anywhere" aria-live="polite"><strong id="stableOutcome"></strong><div id="airProof"></div></div>
 <small>This preview leaves the sample record alone. Recalculating starts the preview at the widest range. No sensor settling time is included.</small>
 </details>
 <details id="shared">
@@ -452,6 +453,28 @@ function compareStableAir(){
  if(delta*variableGap<0)note.textContent='The preferred target reverses. Check how the thermometer behaves before choosing.'
 }
 let variableGap
+function showFixedAir(v){
+ const out=$('stableOutcome'),proof=$('airProof')
+ proof.textContent=''
+ if(!fixed.rows.length){
+  out.textContent='Fixed offset: the sample readings alone already rule out every curve on this grid.'
+  return
+ }
+ const predicted=h=>h.ambient+h.y[0]-h.initial
+ const matches=fixed.rows.filter(h=>predicted(h)===v)
+ if(!matches.length){
+  const possible=[...new Set(fixed.rows.map(predicted))].sort((a,b)=>a-b)
+  const below=possible.filter(n=>n<v).at(-1),above=possible.find(n=>n>v)
+  out.textContent='Fixed offset: no curve fits '+v+' °C on the whole-percent grid. Nearby compatible displays: '+[below,above].filter(n=>n!==undefined).join(' and ')+' °C.'
+  proof.textContent='This rules out a grid fit, not a physical measurement. A finer grid may give a different answer.'
+  return
+ }
+ const rates=matches.map(h=>h.r)
+ out.textContent='Fixed offset: '+matches.length+(matches.length===1?' curve fits':' curves fit')+'. Retention: '+rateRuns(rates)+'. Spread: '+(Math.max(...rates)-Math.min(...rates))+' pp.'
+ const h=matches.find(h=>h.y[0]===h.initial)||matches[0]
+ const shift=h.y[0]-h.initial
+ proof.textContent='One compatible curve retains '+h.r+'% per minute. It starts at '+h.initial+' °C in '+h.ambient+' °C air. Add the same offset ('+(shift>0?'+':'')+shift+' °C) after rounding. The display reads '+obs.map(([t])=>h.y[t]+' °C at minute '+t).join(', ')+', and '+v+' °C for air.'
+}
 function compareAir(){
  const box=$('air'),menu=$('airDisplay')
  box.hidden=!d.best
@@ -472,7 +495,8 @@ function compareAir(){
  for(const o of options)menu.add(new Option(o.v+' °C',o.v))
  menu.onchange=()=>{
   const o=options[menu.selectedIndex]
-  $('airOutcome').textContent='At '+o.v+' °C, '+o.rates.length+(o.rates.length===1?' curve fits':' curves fit')+'. Retention: '+rateRuns(o.rates)+'. Spread: '+o.span+' pp.'
+  showFixedAir(o.v)
+  $('airOutcome').textContent='Varying offset: at '+o.v+' °C, '+o.rates.length+(o.rates.length===1?' curve fits':' curves fit')+'. Retention: '+rateRuns(o.rates)+'. Spread: '+o.span+' pp.'
  }
  $('airWorst').onclick=()=>{menu.value=String(worst.v);menu.onchange()}
  $('airWorst').onclick()
@@ -485,11 +509,11 @@ function refresh(restore){
  $('conflict').hidden=!!d.rows.length
  if(!d.rows.length){explainConflict();return}
  $('controls').querySelector('.run').textContent=obs.length>2?'Restart with first two readings':'Recalculate'
- compareAir()
  $('shared').hidden=!d.best
  trace()
  compareBounds()
  compareOffsets()
+ compareAir()
  compareStableAir()
  $('n').textContent=d.rows.length.toLocaleString('en-US')+' / 31,824 models'
  $('range').textContent='Retention '+d.lo+'–'+d.hi+'% per minute · Compatible grid rates: '+rateRuns(d.rows.map(h=>h.r))+' · '+obs.map(([t,v])=>t+'m '+v+'°C').join(' / ')
