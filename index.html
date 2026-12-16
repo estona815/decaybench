@@ -46,6 +46,11 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 #alternatives article{padding:12px;border:1px solid #8596ad;border-radius:10px;overflow-wrap:anywhere}
 #alternatives p{margin:6px 0}
 #alternatives .active{background:#edf7f4;border:2px solid #17675d}
+#shared table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}
+#shared th,#shared td{padding:5px 3px;border-bottom:1px solid #dbe0ea}
+#shared caption{text-align:left;font-weight:600;margin:12px 0}
+#shared tr.future{background:#ecf7f4}
+#traceResult strong{display:block;color:#07594e;margin:10px 0}
 </style>
 <header><div><strong>DecayBench</strong><span>Experimental design　 /　 Synthetic lab</span></div></header>
 <main><h1>When should you measure again?</h1>
@@ -85,6 +90,11 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 <p id="witness"></p>
 <p class="muted">Same readings and varying offset bound. Ranges list consecutive grid values. Neither grid proves an exact physical rate.</p>
 </section>
+<details id="shared">
+<summary>Would measuring every minute settle the rate?</summary>
+<p class="muted">Use all recorded readings, then sample every remaining minute through minute 20. Each model can have a different offset at each reading. Only whole-percent grid rates are tested.</p>
+<div id="traceResult" aria-live="polite"></div>
+</details>
 <section id="compare"><h2>Compare measurement times</h2>
 <p class="muted">Select a minute below. The top number is the widest remaining range of retention rates in percentage points. Shorter bars are better.</p>
 <div id="bars" aria-label="Candidate times"></div>
@@ -345,6 +355,62 @@ function compareBounds(){
  }
 }
 $('bounds').ontoggle=compareBounds
+// Find the widest pair that can share one complete future observation sequence.
+// Each future integer interval must overlap. The same pair must work at every time.
+function sharedPair(rows,last,bound){
+ const groups=new Map()
+ for(const h of rows){
+  if(!groups.has(h.r))groups.set(h.r,[])
+  groups.get(h.r).push(h)
+ }
+ const rates=[...groups.keys()].sort((a,b)=>a-b)
+ for(let gap=rates.at(-1)-rates[0];gap>0;gap--){
+  for(const r of rates){
+   if(!groups.has(r+gap))continue
+   for(const a of groups.get(r))for(const b of groups.get(r+gap)){
+    let t=20
+    while(t>last && Math.abs(a.y[t]-b.y[t])<=2*bound)t--
+    if(t===last)return [a,b]
+   }
+  }
+ }
+}
+function trace(){
+ const out=$('traceResult')
+ out.replaceChildren()
+ if(!$('shared').open||!d.rows.length||!d.best)return
+ const last=obs.at(-1)[0],pair=sharedPair(d.rows,last,err)
+ function add(parent,tag,text){
+  const item=document.createElement(tag)
+  if(text!==undefined)item.textContent=text
+  parent.append(item)
+  return item
+ }
+ if(!pair){
+  add(out,'strong',d.lo===d.hi?'Only one grid rate remains.':'Every complete sequence compatible with the grid identifies one grid rate.')
+  add(out,'p','A finer grid may still admit other rates.')
+  return
+ }
+ const [a,b]=pair
+ add(out,'strong','Up to '+(b.r-a.r)+' percentage points can remain even after every reading.')
+ add(out,'p',pair.map(h=>h.r+'% starts at '+h.initial+' °C in '+h.ambient+' °C air.').join(' '))
+ add(out,'p','The middle columns show rounded predictions. Each is within '+err+' °C of the display. After minute '+last+', the shaded rows give one possible continuation, not a forecast.')
+ const table=add(out,'table')
+ add(table,'caption','Recorded and possible readings (°C)')
+ const header=add(add(table,'thead'),'tr')
+ for(const name of ['Min',a.r+'%',b.r+'%','Display'])add(header,'th',name).scope='col'
+ const body=add(table,'tbody')
+ for(const [t,v] of [...obs,...Array.from({length:20-last},(_,i)=>{
+  const t=last+i+1
+  return [t,Math.floor((a.y[t]+b.y[t])/2)]
+ })]){
+  const row=add(body,'tr')
+  if(t>last)row.className='future'
+  add(row,'th',t).scope='row'
+  for(const n of [a.y[t],b.y[t],v])add(row,'td',n)
+ }
+}
+$('shared').ontoggle=trace
 function refresh(restore){
  fine=null
  d=design(grid,obs,err);choice=null
@@ -353,6 +419,8 @@ function refresh(restore){
  $('conflict').hidden=!!d.rows.length
  if(!d.rows.length){explainConflict();return}
  $('controls').querySelector('.run').textContent=obs.length>2?'Restart with first two readings':'Recalculate'
+ $('shared').hidden=!d.best
+ trace()
  compareBounds()
  compareOffsets()
  $('n').textContent=d.rows.length.toLocaleString('en-US')+' / 31,824 models'
