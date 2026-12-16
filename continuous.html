@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DecayBench · Beyond whole degrees</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f4ee;color:#142e3a;font:16px/1.55 system-ui;margin:24px auto;max-width:820px;padding:0 14px}header,.controls,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}h1{font-size:clamp(25px,5vw,40px);line-height:1.1;letter-spacing:-.04em;margin-bottom:8px}h2{font-size:19px}a{color:#005768}button,select{appearance:auto;font:inherit;background:white;color:#153c49;border:1px solid #59757c;padding:9px 12px;border-radius:9px;min-height:44px}button,summary{cursor:pointer}article,details{background:white;border-radius:15px;padding:16px;margin:14px 0}svg{display:block;width:100%}strong{color:#085460}.metric{font-size:30px;font-weight:700}.legend{display:flex;gap:16px;flex-wrap:wrap;font-weight:bold}.first{color:#994017}.second{color:#005f70}table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:7px 3px;border-bottom:1px solid #dde7e8}td:first-child,th:first-child{text-align:left}small{display:block;font-size:14px}.controls{justify-content:flex-start}summary{font-weight:600}code{overflow-wrap:anywhere}button:focus-visible,select:focus-visible{outline:3px solid #973414}
+</style>
+<header><strong>DECAYBENCH / Experiment 04</strong><a href="index.html">Original grid</a></header>
+<h1>What if the room is between degrees?</h1>
+<p>The sample reads 80 °C at minute 0 and 55 °C at minute 2. Choose one more minute. How far apart can two cooling rates be and still give the same three displays?</p>
+<div class="controls"><label>Minute <select id="time"></select></label><button data-t="15">Try 15</button><button data-t="16">Try 16</button><button data-t="20">Try 20</button></div>
+<article><div class="row" role="status"><div>Worst spread in retention<div class="metric" id="width"></div></div><div>One worst display<div class="metric" id="worst"></div></div></div>
+<p id="change"></p>
+<div class="legend"><span class="first" id="slow"></span><span class="second" id="fast"></span></div>
+<svg viewBox="0 0 600 245" role="img" aria-label="Two compatible temperature curves. Dashed vertical line marks the chosen minute."></svg>
+<small>Horizontal axis · minutes　 Vertical axis · °C</small>
+<h2>Two possible thermometer histories</h2>
+<table><thead><tr><th>Minute</th><th class="first">A</th><th class="second">B</th><th>Display</th></tr></thead><tbody></tbody></table>
+<p id="rooms"></p>
+<small>A and B are rounded sensor values before the offset shown in parentheses. Each offset may independently be −1, 0 or +1 °C. Both example rates sit 0.01 percentage points inside the computed edges, so their gap is 0.02 points smaller than the reported spread.</small></article>
+<p><strong>Minute 20 gives the smallest worst spread among minutes 3–20.</strong> With whole-degree starting and air temperatures, continuous rates tie from minute 16 onward. Allowing fractional temperatures breaks that tie. Waiting from minute 16 to 20 buys only about 0.151 percentage points.</p>
+<details><summary>Model and verification</summary><p>Each curve has its own constant room temperature between 10 and 35 °C. Retention r ranges continuously from 65% to 98%. The temperature at minute t equals air + (start − air) × rᵗ. Rounding half up and then adding an offset makes a display of d possible from d − 1.5 inclusive to d + 1.5 exclusive.</p>
+<p>The spread is an upper limit on the difference between compatible rates. An endpoint can be excluded. This is a worst-case comparison with no probability model or cost for waiting. All readings are synthetic.</p>
+<a href="https://github.com/estona815/decaybench/blob/main/CONTINUOUS.md">Derivation and independent checks</a> · Generated with OpenAI Codex.</details>
+<script>
+const rows=[[3, 47, 17.3912687, [80.635698, 34.501058, 0.6501], [78.504158, 10.013405, 0.823812687]], [4, 41, 17.3912687, [80.722157, 33.934573, 0.6501], [78.504158, 10.013405, 0.823812687]], [5, 37, 17.1274246, [81.496344, 32.718824, 0.652738441], [78.504158, 10.013405, 0.823812687]], [6, 35, 14.6312993, [81.496121, 32.729534, 0.652648926], [78.501914, 17.7144, 0.798761919]], [7, 34, 12.6735282, [81.439443, 33.098716, 0.6501], [78.502175, 23.052923, 0.776635282]], [8, 33, 11.5981413, [81.495772, 32.935315, 0.650792579], [78.502384, 25.139938, 0.766573992]], [9, 32, 10.7166466, [81.495715, 32.398837, 0.655617859], [78.502557, 25.917261, 0.762584325]], [10, 32, 10.2611035, [81.495573, 32.823779, 0.651812606], [78.502701, 27.463456, 0.754223641]], [11, 32, 9.8787697, [81.468372, 33.057986, 0.6501], [78.502816, 28.429327, 0.748687697]], [12, 32, 9.5031536, [81.402931, 33.170292, 0.6501], [78.502908, 29.06019, 0.744931536]], [13, 31, 9.2894838, [81.495462, 32.289872, 0.656587052], [78.502996, 28.327064, 0.74928189]], [14, 31, 9.15837, [81.495422, 32.363136, 0.65594138], [78.503058, 28.659669, 0.74732508]], [15, 31, 9.0604822, [81.495394, 32.410179, 0.655525488], [78.503108, 28.89352, 0.74593031]], [16, 31, 8.9871197, [81.495373, 32.440563, 0.655256329], [78.503149, 29.060015, 0.744927526]], [17, 31, 8.9320116, [81.495358, 32.46027, 0.655081544], [78.503181, 29.179688, 0.74420166]], [18, 31, 8.8905658, [81.495348, 32.473088, 0.65496777], [78.503206, 29.266333, 0.743673428]], [19, 31, 8.859381, [81.495341, 32.481442, 0.654893584], [78.503226, 29.329416, 0.743287394]], [20, 31, 8.8359184, [81.495336, 32.486894, 0.654845153], [78.503242, 29.375544, 0.743004337]]];
+const el=id=>document.getElementById(id),select=el('time');
+for(const [t] of rows)select.add(new Option(t,t));
+function show(t){
+ select.value=t;
+ const [,v,w,a,b]=rows[t-3];
+ const temp=(p,j)=>p[1]+(p[0]-p[1])*p[2]**j;
+ el('width').textContent=w.toFixed(3)+' pp';
+ el('worst').textContent=v+' °C';
+ el('change').textContent=t===20?'Smallest worst-case spread in the available time.':'Waiting until minute 20 reduces this bound by '+(w-rows[17][2]).toFixed(3)+' percentage points.';
+ el('slow').textContent='A · solid · '+(100*a[2]).toFixed(4)+'% retained/min';
+ el('fast').textContent='B · dashed · '+(100*b[2]).toFixed(4)+'% retained/min';
+ el('rooms').textContent='Room temperatures in the two possible experiments are '+a[1].toFixed(3)+' °C and '+b[1].toFixed(3)+' °C.';
+ const x=j=>42+26.5*j,y=c=>208-2.5*(c-5);
+ let svg=[20,40,60,80].map(c=>'<path stroke="#cedddd" d="M42 '+y(c)+'H572"/><text y="'+(y(c)+6)+'" x="3">'+c+'</text>').join('');
+ for(const j of [0,5,10,15,20])svg+='<text text-anchor="middle" x="'+x(j)+'" y="232">'+j+'</text>';
+ svg+='<path d="M'+x(t)+' 10V208" stroke="#334" stroke-dasharray="4 4"/>';
+ for(const [i,p] of [a,b].entries()){
+ const color=i?'#005f70':'#994017';
+ svg+='<polyline fill="none" stroke="'+color+'" stroke-width="3" stroke-dasharray="'+(i?'8 5':'none')+'" points="'+Array.from({length:201},(_,k)=>x(k/10)+','+y(temp(p,k/10))).join(' ')+'"/>';
+ for(const j of [0,2,t])svg+='<circle fill="'+color+'" cx="'+x(j)+'" cy="'+y(temp(p,j))+'" r="5"/>';
+ }
+ document.querySelector('svg').innerHTML=svg;
+ document.querySelector('tbody').innerHTML=[[0,80],[2,55],[t,v]].map(([j,d])=>'<tr><td>'+j+'</td>'+[a,b].map(p=>{const n=Math.round(temp(p,j));return '<td>'+n+' ('+(d>n?'+':'')+(d-n)+')</td>'}).join('')+'<td>'+d+' °C</td></tr>').join('');
+}
+select.onchange=()=>show(+select.value);
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>show(+b.dataset.t));show(16)
+</script></html>
