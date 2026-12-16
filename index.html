@@ -45,10 +45,10 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 <header><div><strong>DecayBench</strong><span>Experimental design　 /　 Synthetic lab</span></div></header>
 <main><h1>When should you measure again?</h1>
 <p>Two readings can fit very different cooling curves. Choose a time that separates them even if the next reading is unlucky.</p>
-<form id="controls">
+<form id="controls" autocomplete="off">
 <label>Minute 0 (°C)<input id="start" type="number" required min="7" max="98" value="80"></label>
 <label>Minute 2 (°C)<input id="second" type="number" required min="7" max="98" value="55"></label>
-<label>Sensor offset<select id="error"><option value="0">Exact after rounding</option><option selected value="1">±1 °C</option><option value="2">±2 °C</option><option value="3">±3 °C</option></select></label>
+<label>Sensor offset<select autocomplete="off" id="error"><option value="0">Exact after rounding</option><option selected value="1">±1 °C</option><option value="2">±2 °C</option><option value="3">±3 °C</option></select></label>
 <button class="run">Recalculate</button><button type="reset">Reset</button>
 </form>
 <p id="status" role="status"></p>
@@ -71,12 +71,12 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 <p class="muted">Select a minute below. The top number is the widest remaining range of retention rates in percentage points. Shorter bars are better.</p>
 <div id="bars" aria-label="Candidate times"></div>
 <div id="decision" aria-live="polite"><b id="score"></b><p id="reason"></p></div>
-<div id="explore"><div class="flex"><label>Simulate a possible next reading<select id="reading"></select></label><button id="apply" class="run">Add reading</button><button id="undo">Undo</button></div>
+<div id="explore"><div class="flex"><label>Simulate a possible next reading<select autocomplete="off" id="reading"></select></label><button id="apply" class="run">Add reading</button><button id="undo">Undo</button></div>
 <p id="trial" role="status"></p>
 <div id="rates">
 <h3>Does every rate in that range fit?</h3>
 <p id="allowed"></p>
-<label>Inspect a retention rate<select id="probe"></select></label>
+<label>Inspect a retention rate<select autocomplete="off" id="probe"></select></label>
 <p id="nearest" role="status"></p>
 <p class="muted">This preview uses the varying offset. Counts describe the grid, not probabilities.</p>
 </div></div></section>
@@ -90,7 +90,7 @@ details p{margin:12px 0}summary{padding:6px 0}footer{padding:0 0 30px}
 <h3>What could the original grid miss?</h3>
 <p id="newCount" role="status"></p>
 <div id="newReadings">
-<label>Inspect a finer-grid reading<select id="missing"></select></label>
+<label>Inspect a finer-grid reading<select autocomplete="off" id="missing"></select></label>
 <p id="proof" aria-live="polite"></p>
 <small>This example does not add a reading to the original planner. A missing option can reflect grid spacing alone.</small>
 </div></div>
@@ -326,5 +326,28 @@ $('controls').onreset=()=>setTimeout(start,0)
 $('reading').onchange=preview
 $('apply').onclick=()=>{obs.push([choice.t,+$('reading').value]);refresh()}
 $('undo').onclick=()=>{if(obs.length>2){refresh(obs.pop())}}
-window.onresize=draw;start()
+// History traversal can restore form fields independently of the model and menus.
+// A cached page keeps its own controls. A rebuilt page starts a fresh example.
+const fields=[...document.querySelectorAll('input,select')]
+const snapshot=()=>fields.map(f=>f.value)
+let savedFields
+window.addEventListener('pagehide',()=>{savedFields=snapshot()})
+function defaults(){
+ for(const k of ['start','second'])$(k).value=$(k).defaultValue
+ $('error').value='1'
+ start()
+}
+window.onresize=draw
+defaults()
+window.addEventListener('pageshow',event=>{
+ const values=event.persisted?savedFields:null
+ function reconcile(){
+  if(values)fields.forEach((f,i)=>{f.value=values[i]})
+  else defaults()
+ }
+ if(values||performance.getEntriesByType('navigation')[0]?.type==='back_forward'){
+  reconcile()
+  setTimeout(reconcile,0)
+ }
+})
 </script></html>
