@@ -539,13 +539,32 @@ function refresh(restore){
  if(best)select(restore?d.options.find(o=>o.t===restore[0]):best,restore?.[1])
  else{$('reading').replaceChildren();$('trial').textContent='Undo a reading to explore another time.';draw()}
 }
-function start(){obs=[[0,+$('start').value],[2,+$('second').value]];err=+$('error').value;refresh()}
+const inspections=[]
+function start(){inspections.length=0;obs=[[0,+$('start').value],[2,+$('second').value]];err=+$('error').value;refresh()}
 $('controls').onsubmit=e=>{e.preventDefault();start()}
 $('controls').oninput=()=>{$('conflict').hidden=true;$('result').hidden=true;$('status').textContent='Recalculate to apply these inputs.'}
 $('controls').onreset=()=>setTimeout(start,0)
 $('reading').onchange=preview
-$('apply').onclick=()=>{obs.push([choice.t,+$('reading').value]);refresh()}
-$('undo').onclick=()=>{if(obs.length>2){refresh(obs.pop())}}
+// Keep optional display choices separate from the measured observations.
+$('apply').onclick=()=>{
+ inspections.push({airDisplay:$('airDisplay').value,probe:$('probe').value,
+  missing:$('resolution').open?$('missing').value:''})
+ obs.push([choice.t,+$('reading').value])
+ refresh()
+}
+$('undo').onclick=()=>{
+ if(obs.length<=2)return
+ const previous=inspections.pop()
+ refresh(obs.pop())
+ if(!previous)return
+ for(const [id,value] of Object.entries(previous)){
+  const menu=$(id)
+  if(!value || (id==='missing'&&!$('resolution').open))continue
+  if(!Array.from(menu.options).some(option=>option.value===value))continue
+  menu.value=value
+  menu.onchange?.()
+ }
+}
 // History traversal can restore form fields independently of the model and menus.
 // A cached page keeps its own controls. A rebuilt page starts a fresh example.
 const fields=[...document.querySelectorAll('input,select')]
